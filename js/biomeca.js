@@ -5079,7 +5079,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v340';
+const APP_BUILD = 'v344';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -15984,6 +15984,89 @@ function _detectReflectiveBlobs(data, W, H, opts) {
   return blobs;
 }
 
+// #272 lot 2 — Détecteur COMPACT de pastilles réfléchissantes.
+// POURQUOI UN SECOND DÉTECTEUR. _detectReflectiveBlobs remplit de proche en
+// proche en DESCENDANT jusqu'à lumMin - 35 (165). Sur une peau claire
+// (luminosité 175-190, mesurée sur les captures réelles du praticien) le
+// remplissage déborde de la pastille sur la jambe, la tache dépasse la borne
+// de taille et est rejetée : 9 pastilles sur 36 trouvées (tests/banc-detection-
+// 272.test.mjs, tests 8-9). Ici on ne descend JAMAIS : composantes connexes au
+// seuil haut (T), puis validation de CHAQUE tache — petite, ronde (rapport de
+// côtés et remplissage de la boîte), et nettement plus claire que l'anneau qui
+// l'entoure (contraste local). Mesuré sur les mêmes 36 pastilles : 31 trouvées,
+// 8,5 fausses taches par image au lieu de 65. Les seuils ont été réglés sur ces
+// captures : à reconfirmer sur d'autres images (voir la note du lot 2).
+// Borne haute 200 px² à 1280×720 (≈ 16 px de diamètre), proportionnelle à la
+// définition au-delà, avec un PLANCHER de 200 px² (une petite zone ou un petit
+// canevas ne doit jamais resserrer la borne, comme _blobSizeMaxFor) : mesurée sur les captures réelles, sans perte de pastille.
+// Les tailles sont en PIXELS (et non en échantillons de pas 2). Renvoie
+// [{x,y,size,w,h,contraste}] ; `size` = nombre de pixels.
+function _detectPastillesCompactes(data, W, H, opts) {
+  const o = opts || {};
+  const T = o.T !== undefined ? o.T : 232;
+  const satMax = o.satMax !== undefined ? o.satMax : 40;
+  const contrastMin = o.contrastMin !== undefined ? o.contrastMin : 25;
+  const sizeMin = o.sizeMin !== undefined ? o.sizeMin : 8;
+  const sizeMax = o.sizeMax !== undefined ? o.sizeMax : Math.max(200, Math.round((200 * (W * H)) / (1280 * 720)));
+  const fillMin = o.fillMin !== undefined ? o.fillMin : 0.5;
+  const aspMax = o.aspMax !== undefined ? o.aspMax : 2.2;
+  const N = W * H;
+  const lum = new Float32Array(N);
+  const msk = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+    lum[i] = (r + g + b) / 3;
+    if (lum[i] >= T && Math.max(r, g, b) - Math.min(r, g, b) <= satMax) msk[i] = 1;
+  }
+  const seen = new Uint8Array(N);
+  const out = [];
+  for (let s0 = 0; s0 < N; s0++) {
+    if (!msk[s0] || seen[s0]) continue;
+    const st = [s0];
+    seen[s0] = 1;
+    let n = 0, sx = 0, sy = 0, x0 = W, x1 = -1, y0 = H, y1 = -1;
+    while (st.length) {
+      const p = st.pop();
+      const x = p % W, y = (p / W) | 0;
+      n++; sx += x; sy += y;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      const voisins = [];
+      if (x < W - 1) voisins.push(p + 1);
+      if (x > 0) voisins.push(p - 1);
+      if (y < H - 1) voisins.push(p + W);
+      if (y > 0) voisins.push(p - W);
+      for (const q of voisins) {
+        if (seen[q] || !msk[q]) continue;
+        seen[q] = 1;
+        st.push(q);
+      }
+    }
+    if (n < sizeMin || n > sizeMax) continue;
+    const w = x1 - x0 + 1, h = y1 - y0 + 1;
+    if (Math.max(w, h) / Math.min(w, h) > aspMax || n / (w * h) < fillMin) continue;
+    const cx = sx / n, cy = sy / n;
+    const rin = Math.max(w, h) / 2 + 3, rout = rin + 4;
+    const anneau = [];
+    for (let y = Math.max(0, Math.floor(cy - rout)); y <= Math.min(H - 1, Math.ceil(cy + rout)); y++) {
+      for (let x = Math.max(0, Math.floor(cx - rout)); x <= Math.min(W - 1, Math.ceil(cx + rout)); x++) {
+        const dd = Math.hypot(x - cx, y - cy);
+        if (dd >= rin && dd <= rout && !msk[y * W + x]) anneau.push(lum[y * W + x]);
+      }
+    }
+    if (anneau.length < 8) continue;
+    anneau.sort((a, b) => a - b);
+    const fond = anneau[anneau.length >> 1];
+    let pic = 0;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pic = Math.max(pic, lum[y * W + x]);
+    if (pic - fond < contrastMin) continue;
+    out.push({ x: cx, y: cy, size: n, w, h, contraste: Math.round(pic - fond) });
+  }
+  return out;
+}
+
 // #111 — Layout prior par test pour les marqueurs sans position connue.
 // Retourne une fn (marker, idxInSide) → {x,y}|null. Source de vérité unique :
 // detectMarkersAuto et snapMarkersToReflectiveBlobs s'y appuient pour le
@@ -16240,15 +16323,17 @@ function snapMarkersToReflectiveBlobs() {
   };
   let best = null;
   let bestScore = -1;
-  for (const lm of lumSteps) {
+  // #272 lot 2 — première passe : détecteur COMPACT (lm = null). Les paliers
+  // de luminosité de l'ancien détecteur restent en repli : le calage garde la
+  // meilleure des passes (score), et s'arrête à la première qui donne les deux
+  // côtés exacts. Jamais moins bon qu'avant sur le critère du score.
+  for (const lm of [null, ...lumSteps]) {
     // Zone : saturation relâchée (le cadrage exclut déjà les parasites
     // colorés), coordonnées ré-exprimées en coords canvas via l'offset.
-    const rawLocal = _detectReflectiveBlobs(
-      data,
-      dW,
-      dH,
-      zone ? { lumMin: lm, satMax: 45 } : { lumMin: lm }
-    );
+    const rawLocal =
+      lm === null
+        ? _detectPastillesCompactes(data, dW, dH, zone ? { satMax: 55 } : {})
+        : _detectReflectiveBlobs(data, dW, dH, zone ? { lumMin: lm, satMax: 45 } : { lumMin: lm });
     const raw = zone
       ? rawLocal.map((b) => ({ x: b.x + offX, y: b.y + offY, size: b.size }))
       : rawLocal;
@@ -16261,7 +16346,7 @@ function snapMarkersToReflectiveBlobs() {
       'Calage capteurs :',
       zone ? 'zone ' + zone.x + ',' + zone.y + ' ' + zone.w + '×' + zone.h : 'plein cadre',
       '· lumMin=',
-      lm,
+      lm === null ? 'compact' : lm,
       '· bruts=',
       raw.length,
       '· D=',

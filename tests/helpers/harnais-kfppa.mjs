@@ -92,6 +92,7 @@ export const FONCTIONS = [
   'detectMarkersAuto', // #279 1c
   '_getMarkerPriorPositions', // #279 1c
   '_detectReflectiveBlobs', // #279 1c
+  '_detectPastillesCompactes', // #272 lot 2
   '_capContrastPixels', // #279 1c
   '_blobSizeMaxFor', // #279 1c
   'snapMarkersToReflectiveBlobs', // #279 1c
