@@ -5079,7 +5079,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v346';
+const APP_BUILD = 'v349';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -10322,7 +10322,7 @@ function renderMkrList() {
       ${m.side?`<span class="mkr-side ${m.side}">${m.side}</span>`:''}
       <span style="flex:1;font-size:11px;font-weight:500;">${_escHtml(m.name)}</span>
       <span style="font-size:9px;color:var(--mut);font-family:var(--fm);">${m.x!==null?`${Math.round(m.x)},${Math.round(m.y)}`:'—'}</span>
-      <span>${m.x!==null?'<span class="badge bg">✓</span>':'<span class="badge bd">—</span>'}</span>
+      ${(()=>{ const s=_statutPoint(m); return s.etat==='main'?'':`<span class="mkr-voyant" title="${s.texte}" style="display:inline-flex;align-items:center;gap:3px;font-size:9px;color:${s.couleur};"><span style="width:9px;height:9px;border-radius:50%;background:${s.couleur};display:inline-block;"></span>${s.etat==='perdu'?s.texte:''}</span>`; })()}
       ${_pointVerrouille(m)?`<span class="badge bo" title="Posé à la main : aucun calage automatique ne le déplace">🔒</span><button class="btn mkr-relacher" onclick="event.stopPropagation();relacherPoint(${i})" style="font-size:9px;padding:1px 5px;" title="Rendre ce point au calage automatique">Relâcher</button>`:'' /* #272-C */}
       ${m.x!==null?`<button class="mkr-del" onclick="event.stopPropagation();clearMkr(${i})" style="border:none;background:none;cursor:pointer;font-size:11px;">✕</button>`:''}
     </div>`).join('');
@@ -11262,7 +11262,7 @@ async function toggleCam() {
       startLiveDraw(vEl, canvas);
       // Démarrer auto-détection
       autoLive = true;
-      document.getElementById('btn-auto').textContent='Auto : ON';
+      document.getElementById('btn-auto').textContent='Suivi : ON';
       document.getElementById('btn-auto').className='btn btn-green';
     };
   } catch(e) {
@@ -11287,9 +11287,9 @@ function setupPhotoCanvas(vid, canvas) {
     const hit = findMarkerAt(x, y, liveMarkers, canvas.width);
     if (hit >= 0) { selectedMkrIdx=hit; isDragging=true; renderMkrList(); return; }
     // Placer le marqueur sélectionné ou le suivant libre
-    const idx = selectedMkrIdx>=0 ? selectedMkrIdx : liveMarkers.findIndex(m=>m.x===null);
+    const idx = selectedMkrIdx>=0 ? selectedMkrIdx : _premierPointAPlacer(liveMarkers);
     if (idx>=0 && idx<liveMarkers.length) {
-      liveMarkers[idx].x=x; liveMarkers[idx].y=y; liveMarkers[idx].origine='main'; // #279 1c — posé à la main
+      liveMarkers[idx].x=x; liveMarkers[idx].y=y; liveMarkers[idx].origine='main'; liveMarkers[idx].perdu=0; // #279 1c — posé à la main
       const next = liveMarkers.findIndex((m,i)=>i>idx&&m.x===null);
       selectedMkrIdx = next>=0?next:-1;
       renderMkrList(); updateResults();
@@ -11311,11 +11311,17 @@ function setupPhotoCanvas(vid, canvas) {
 function startLiveDraw(vid, canvas) {
   const ctx = canvas.getContext('2d');
   const view = TESTS[currentTestId]?.view || 'face';
+  const priorLive = _getMarkerPriorPositions(currentTestId, canvas.width, canvas.height);
   function draw() {
     animId = requestAnimationFrame(draw);
     ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
     if (autoLive) {
-      detectMarkersAuto(ctx, canvas, liveMarkers, view, ()=>{ renderMkrList(); updateResults(); });
+      // #272 lot 4 — suivi image par image (plus de simple gabarit fixe)
+      try {
+        const r = _etapeSuivi((b) => _regionCanvas(ctx, b), liveMarkers, canvas.width, canvas.height, { prior: priorLive });
+        _reporterSuivi(liveMarkers, r.pts);
+      } catch (e) { console.warn('[#272] suivi photo :', e); }
+      _rafraichirListeSiBesoin(liveMarkers);
     }
     drawOverlay(ctx, canvas, liveMarkers, selectedMkrIdx, view);
     updateAngleOverlay('ph-angles', liveMarkers, view);
@@ -11326,7 +11332,7 @@ function startLiveDraw(vid, canvas) {
 
 function toggleAutoLive() {
   autoLive=!autoLive;
-  document.getElementById('btn-auto').textContent='Auto : '+(autoLive?'ON':'OFF');
+  document.getElementById('btn-auto').textContent='Suivi : '+(autoLive?'ON':'OFF');
   document.getElementById('btn-auto').className=autoLive?'btn btn-green':'btn';
 }
 
@@ -11337,8 +11343,9 @@ function redetectMarkers() {
   if(!canvas) return;
   const ctx = canvas.getContext('2d');
   const view = TESTS[currentTestId]?.view || 'face';
-  // Forcer la détection blob (pas le placement fixe) en passant markers avec x=null
-  detectMarkersAuto(ctx, canvas, liveMarkers, view, ()=>{ renderMkrList(); updateResults(); });
+  // #272 lot 4 — le suivi repart de zéro : la boucle (startLiveDraw) recherche
+  // de nouveau chaque pastille dans la fenêtre du gabarit.
+  renderMkrList(); updateResults();
 }
 
 // ══════════════════════════════════════════════════════
@@ -11416,12 +11423,13 @@ async function toggleVCam() {
       _afficherCadence('vid', vidHzInfo);
       document.getElementById('btn-vrec').style.display='';
       document.getElementById('btn-vauto').style.display='';
-      document.getElementById('btn-vsnap').style.display='';
       document.getElementById('btn-vzone').style.display='';
       document.getElementById('vcam-st').textContent='Live'; document.getElementById('vcam-st').className='badge bg';
       document.getElementById('btn-vcam').textContent='⏹ Arrêter'; document.getElementById('btn-vcam').className='btn btn-red';
-      vAutoDetect=true; document.getElementById('btn-vauto').textContent='Auto : ON'; document.getElementById('btn-vauto').className='btn btn-green';
+      // #272 lot 4 — le suivi démarre seul dès que la caméra est active
+      vAutoDetect=true; vidTrace=null; _liberFigee(); _majBoutonSuivi();
       setupVidCanvas(player,vcanvas);
+      _demarrerDirectVid(player,vcanvas);
       // Mettre à jour le sélecteur avec les vraies caméras disponibles
       enumerateCameras('vcam-select');
     };
@@ -11432,8 +11440,8 @@ function stopVCam() {
   if(vidStream) vidStream.getTracks().forEach(t=>t.stop()); vidStream=null;
   document.getElementById('btn-vcam').textContent='Activer caméra'; document.getElementById('btn-vcam').className='btn btn-green';
   document.getElementById('btn-vrec').style.display='none'; document.getElementById('btn-vauto').style.display='none';
-  document.getElementById('btn-vsnap').style.display='none';
   document.getElementById('btn-vzone').style.display='none';
+  _boucleVidId++; // arrête la boucle de suivi en direct
   document.getElementById('vcam-st').textContent='Inactive'; document.getElementById('vcam-st').className='badge bd';
 }
 
@@ -11441,7 +11449,7 @@ function loadVidFile(input) {
   const file=input.files[0]; if(!file) return;
   const player=document.getElementById('vid-el');
   const vcanvas=document.getElementById('vid-canvas');
-  player.srcObject=null; player.src=URL.createObjectURL(file);
+  _boucleVidId++; player.srcObject=null; player.src=URL.createObjectURL(file);
   vidHzInfo=null; player._sondeCadence=false; _afficherCadence('vid', null);
   player.addEventListener('playing', ()=>_sonderCadenceVideo(player), {once:true});
   player.onloadedmetadata=()=>{
@@ -11450,9 +11458,8 @@ function loadVidFile(input) {
     _majVidLayout(); // #273 chrome PUIS vignettes — l ordre importe
     document.getElementById('vid-info').textContent=`${player.videoWidth}×${player.videoHeight} · ${player.duration.toFixed(1)}s`;
     document.getElementById('btn-vauto').style.display='';
-    document.getElementById('btn-vsnap').style.display='';
     document.getElementById('btn-vzone').style.display='';
-    vAutoDetect=true; document.getElementById('btn-vauto').textContent='Auto : ON'; document.getElementById('btn-vauto').className='btn btn-green';
+    vidTrace=null; _liberFigee(); _majBoutonSuivi(); // #272 lot 4 : « Suivre » lance le parcours du clip
     document.getElementById('vcam-st').textContent='Vidéo'; document.getElementById('vcam-st').className='badge bb';
     setupVidCanvas(player,vcanvas);
   };
@@ -15118,15 +15125,14 @@ function setupVidCanvas(player, vcanvas) {
     if(vidZoneMode){_vidZoneDrag={x0:x,y0:y,x1:x,y1:y};return;}
     const hit=findMarkerAt(x,y,vidMarkers,vcanvas.width);
     if(hit>=0){
+      // #272 lot 4 — le point glissé devient « main » (verrou) : le suivi des
+      // autres points continue sans qu'il faille couper quoi que ce soit.
       selectedVidMkrIdx=hit;isVidDragging=true;
-      vAutoDetect=false;
-      const bv=document.getElementById('btn-vauto');
-      if(bv){bv.textContent='Auto : OFF';bv.className='btn';}
       renderMkrList();return;
     }
-    const idx=selectedVidMkrIdx>=0?selectedVidMkrIdx:vidMarkers.findIndex(m=>m.x===null);
+    const idx=selectedVidMkrIdx>=0?selectedVidMkrIdx:_premierPointAPlacer(vidMarkers);
     if(idx>=0&&idx<vidMarkers.length){
-      vidMarkers[idx].x=x; vidMarkers[idx].y=y; vidMarkers[idx].origine='main'; // #279 1c — posé à la main
+      vidMarkers[idx].x=x; vidMarkers[idx].y=y; vidMarkers[idx].origine='main'; vidMarkers[idx].perdu=0; // #279 1c — posé à la main
       const next=vidMarkers.findIndex((m,i)=>i>idx&&m.x===null);
       selectedVidMkrIdx=next>=0?next:-1;
       renderMkrList(); updateResults();
@@ -15151,13 +15157,10 @@ function setupVidCanvas(player, vcanvas) {
     }
     if(!isVidDragging||selectedVidMkrIdx<0)return;
     const{x,y}=canvasXY(e,vcanvas);
-    vidMarkers[selectedVidMkrIdx].x=x; vidMarkers[selectedVidMkrIdx].y=y; vidMarkers[selectedVidMkrIdx].origine='main'; // #279 1c — glissé
+    vidMarkers[selectedVidMkrIdx].x=x; vidMarkers[selectedVidMkrIdx].y=y; vidMarkers[selectedVidMkrIdx].origine='main'; vidMarkers[selectedVidMkrIdx].perdu=0; // #279 1c — glissé
     renderMkrList(); updateResults();
-    // Redessiner immédiatement (important en pause)
-    const ctx2=vcanvas.getContext('2d');
-    ctx2.drawImage(player,0,0,vcanvas.width,vcanvas.height);
-    drawOverlay(ctx2,vcanvas,vidMarkers,selectedVidMkrIdx,TESTS[currentTestId]?.view||'face');
-    updateAngleOverlay('vid-angles',vidMarkers,TESTS[currentTestId]?.view||'face');
+    // Redessiner immédiatement (important en pause) — image figée d'une capture si besoin
+    _redessinerVid();
   };
   vcanvas.onmouseup=()=>{
     // #111 — fin du tracé de zone : validation puis calage immédiat.
@@ -15188,10 +15191,14 @@ function setupVidCanvas(player, vcanvas) {
   vcanvas.ontouchmove=e=>{e.preventDefault();const t=e.touches[0];vcanvas.onmousemove({clientX:t.clientX,clientY:t.clientY});};
   vcanvas.ontouchend=()=>vcanvas.onmouseup();
 
+  // #272 lot 4 — lecture : image + trajectoire à chaque image présentée.
+  player.onplay=()=>{ if(!player.srcObject){ _liberFigee(); _demarrerLectureVid(player,vcanvas); } };
   player.ontimeupdate=()=>{
+    // Le direct et le parcours de suivi dessinent eux-mêmes ; une capture figée reste figée.
+    if(_directVidActif()||_seqSuivi||vidFigee) return;
     const ctx=vcanvas.getContext('2d');
     ctx.drawImage(player,0,0,vcanvas.width,vcanvas.height);
-    if(vAutoDetect) detectMarkersAuto(ctx,vcanvas,vidMarkers,view,()=>{renderMkrList();updateResults();});
+    if(vidTrace&&!player.srcObject) _appliquerTrace(vidTrace,player.currentTime,vidMarkers);
     drawOverlay(ctx,vcanvas,vidMarkers,selectedVidMkrIdx,view);
     updateAngleOverlay('vid-angles',vidMarkers,view);
     _majTempsVideo(player);
@@ -15216,9 +15223,9 @@ function _majTempsVideo(player) {
   if (!direct) tl.value = Math.round((t / (d || 1)) * 1000);
 }
 
-function togglePlay(){const p=document.getElementById('vid-el');if(p.paused){p.play();document.getElementById('btn-play').textContent='⏸';}else{p.pause();document.getElementById('btn-play').textContent='▶';}}
-function stepFrame(dir){const p=document.getElementById('vid-el');p.pause();p.currentTime=Math.max(0,Math.min(p.duration||0,p.currentTime+dir*_pasImage(vidHzInfo&&vidHzInfo.hz)));document.getElementById('btn-play').textContent='▶';}
-function seekVid(val){const p=document.getElementById('vid-el');if(p.duration)p.currentTime=(val/1000)*p.duration;}
+function togglePlay(){const p=document.getElementById('vid-el');_liberFigee();if(p.paused){p.play();document.getElementById('btn-play').textContent='⏸';}else{p.pause();document.getElementById('btn-play').textContent='▶';}}
+function stepFrame(dir){const p=document.getElementById('vid-el');_liberFigee();p.pause();p.currentTime=Math.max(0,Math.min(p.duration||0,p.currentTime+dir*_pasImage(vidHzInfo&&vidHzInfo.hz)));document.getElementById('btn-play').textContent='▶';}
+function seekVid(val){const p=document.getElementById('vid-el');_liberFigee();if(p.duration)p.currentTime=(val/1000)*p.duration;}
 
 // #200-2 — Codecs de secours, essayés SEULEMENT si le constructeur par défaut
 // (sans mimeType) échoue. Ordre : laisser le navigateur choisir en premier,
@@ -15306,16 +15313,37 @@ function toggleRec() {
         _majVidLayout(); // #273 chrome PUIS vignettes — l ordre importe
         document.getElementById('vid-info').textContent=`Enreg. · ${player.duration.toFixed(1)}s`;
         setupVidCanvas(player,vcanvas);
+        // #272 lot 4 — le clip est suivi tout de suite, image par image : la relecture
+        // montre les capteurs évoluer avec les pastilles.
+        _ratEnCours=null; vidTrace=null; _majBoutonSuivi(); // un nouveau clip abandonne le rattrapage de l'ancien
+        // Trajectoire du DIRECT (0 s d'attente) ; sans échantillon (suivi coupé,
+        // caméra trop lente), repli sur le suivi image par image du clip.
+        const hzClip=(vidHzInfo&&vidHzInfo.hz)||30;
+        const nClip=isFinite(player.duration)&&player.duration>0?Math.floor(player.duration*hzClip):0;
+        const traj=_trajectoireDepuisEchantillons(_recEchantillons,hzClip,nClip);
+        _recEchantillons=[];
+        if(traj&&traj.frames.length>traj.manquantes){
+          vidTrace={hz:hzClip,n:nClip,dims:{w:vcanvas.width,h:vcanvas.height},frames:traj.frames,source:'direct',manquantes:traj.manquantes};
+          _appliquerTrace(vidTrace,0,vidMarkers);
+          _majBoutonSuivi(); _redessinerVid();
+          document.getElementById('vid-info').textContent=`Enreg. · ${player.duration.toFixed(1)}s · suivi du direct`+(traj.manquantes?' · vérification en arrière-plan…':'');
+          if(traj.manquantes) _rattraperClip(_recMarkers0||vidMarkers); // #272 lot 4 : complète en arrière-plan
+        } else _lancerSuiviClip(_recMarkers0||vidMarkers);
       };
     };
+    _recMarkers0=JSON.parse(JSON.stringify(vidMarkers)); // #272 lot 4 : repli : le suivi du clip repart de ces points
+    _recEchantillons=[]; // #272 lot 4 : positions du suivi en direct, datées
     mediaRec.start();isRecording=true;document.getElementById('btn-vrec').textContent='⏹ Stop';
   }
 }
 
+// #272 lot 4 — bouton « Suivre » : en direct il coupe/reprend le suivi ; sur un
+// clip il lance (ou annule) le parcours image par image.
 function toggleVAutoDetect(){
-  vAutoDetect=!vAutoDetect;
-  document.getElementById('btn-vauto').textContent='Auto : '+(vAutoDetect?'ON':'OFF');
-  document.getElementById('btn-vauto').className=vAutoDetect?'btn btn-green':'btn';
+  if(_directVidActif()) vAutoDetect=!vAutoDetect;
+  else if(_seqSuivi) _seqSuivi.annule=true;
+  else { _ratEnCours=null; _lancerSuiviClip(vidMarkers); }
+  _majBoutonSuivi();
 }
 
 // ══════════════════════════════════════════════════════
@@ -15332,6 +15360,9 @@ function captureFrame() {
   tmp.width=vcanvas.width; tmp.height=vcanvas.height;
   const ctx=tmp.getContext('2d');
   ctx.drawImage(player,0,0,vcanvas.width,vcanvas.height);
+  // #272 lot 4 — image SANS points, gardée en mémoire (jamais persistée) pour
+  // pouvoir déplacer/ajouter un point sur la capture.
+  const brut=tmp.toDataURL('image/jpeg',0.88);
   drawOverlay(ctx,tmp,vidMarkers,-1,view);
   const dataUrl=tmp.toDataURL('image/jpeg',0.88);
 
@@ -15343,7 +15374,7 @@ function captureFrame() {
   const angG=mkrG.length>=3?computeCorrectedAngle(rawG,'G',view,TESTS[currentTestId]?.type||'',mkrG):null;
 
   capturedFrames.push({
-    time:player.currentTime||0, dataUrl, angD, angG,
+    time:player.currentTime||0, dataUrl, brut, angD, angG,
     // #250 — `markers` existait déjà mais n'était PAS persisté (cf. le map de
     // validateAndSave). La copie reste ENTIÈRE, marqueurs non posés compris :
     // selectFrame la réinjecte dans vidMarkers, et un tableau amputé priverait
@@ -15372,6 +15403,13 @@ function resetAllFrames() {
 function selectFrame(i) {
   selectedFrameIdx=i;
   vidMarkers=JSON.parse(JSON.stringify(capturedFrames[i].markers));
+  // #272 lot 4 — la capture s'affiche (image sans points) et ses points se modifient / s'ajoutent.
+  const pl=document.getElementById('vid-el'); if(pl&&!pl.srcObject) pl.pause();
+  if(capturedFrames[i].brut){
+    const im=new Image();
+    im.onload=()=>{ if(selectedFrameIdx===i){ vidFigee=im; _majBoutonReprendre(); _redessinerVid(); } };
+    im.src=capturedFrames[i].brut;
+  }
   renderMkrList(); renderFrameStrip(); updateResults();
 }
 function renderFrameStrip() {
@@ -16194,8 +16232,18 @@ function _fenetreSuivi(p, W, prior) {
     cy = prior.y;
     r = W / 8;
   } else {
-    cx = p.x + (p.vx || 0) * (perdu + 1);
-    cy = p.y + (p.vy || 0) * (perdu + 1);
+    // #272 lot 4 — l'extrapolation de la vitesse est BORNÉE à W/8 : sans borne,
+    // un point perdu longtemps voyait sa fenêtre dériver jusqu'à une pastille
+    // voisine (identité échangée, constaté en direct sous charge).
+    let dx = (p.vx || 0) * (perdu + 1);
+    let dy = (p.vy || 0) * (perdu + 1);
+    const dn = Math.hypot(dx, dy);
+    if (dn > W / 8) {
+      dx *= W / 8 / dn;
+      dy *= W / 8 / dn;
+    }
+    cx = p.x + dx;
+    cy = p.y + dy;
     r = Math.min(W / 8, base * Math.pow(1.5, perdu));
   }
   return { cx, cy, r, x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r };
@@ -16351,6 +16399,578 @@ function _getMarkerPriorPositions(testId, W, H) {
     });
   }
   return () => null;
+}
+
+// ══════════════════════════════════════════════════════
+// #272 lot 4 — SUIVI DES PASTILLES À L'ÉCRAN
+// ══════════════════════════════════════════════════════
+// Direct : dès que la caméra est active, les capteurs se calent sur les
+// pastilles et les suivent image par image (aucun bouton). Clip enregistré ou
+// importé : « Suivre » parcourt la séquence image par image et mémorise la
+// trajectoire de chaque point (une ligne par image) ; la relecture rejoue
+// cette trajectoire. Une capture garde les points de SON instant, modifiables.
+// Le noyau est celui du lot 3 (_suivreImage) : position jamais inventée.
+
+// Voyant d'un point : suivi (vert) / perdu depuis N images (orange) / position
+// par défaut (orange) / pas encore trouvé (gris) / posé à la main (🔒, verrou).
+function _statutPoint(m) {
+  if (!m) return { etat: 'absent', texte: '—', couleur: '#888' };
+  if (_pointVerrouille(m)) return { etat: 'main', texte: 'posé à la main', couleur: '#f5a623' };
+  if (m.x === null || m.x === undefined) return { etat: 'absent', texte: 'pas encore trouvé', couleur: '#888' };
+  const p = m.perdu || 0;
+  if (p > 0) return { etat: 'perdu', texte: 'perdu depuis ' + p + ' image' + (p > 1 ? 's' : ''), couleur: '#f59e0b' };
+  if (m.origine === 'pastille') return { etat: 'suivi', texte: 'suivi', couleur: '#22c55e' };
+  return { etat: 'defaut', texte: 'position par défaut', couleur: '#f59e0b' };
+}
+function _signatureSuivi(markers) {
+  return markers
+    .map((m) => {
+      const s = _statutPoint(m);
+      return s.etat + ':' + (m.perdu || 0);
+    })
+    .join('|');
+}
+
+// Rectangles (pixels entiers) qui couvrent les fenêtres de recherche des points
+// non verrouillés : seules ces zones sont lues et analysées (une image de
+// 1920×1080 entière à 60-120 Hz ne tiendrait pas). Les rectangles qui se
+// touchent sont fusionnés ; une colonne de points D et une colonne de points G
+// donnent donc deux petites zones, pas un grand rectangle qui les englobe.
+// [] si rien à chercher.
+function _boitesSuivi(pts0, W, H, prior) {
+  const pts = _entreeSuivi(pts0).entree; // même fenêtre élargie que l'acquisition
+  const rang = {};
+  const marge = 12;
+  let bs = [];
+  pts.forEach((m) => {
+    const k = (rang[m.side] = (rang[m.side] || 0) + 1) - 1;
+    if (_pointVerrouille(m)) return;
+    const f = _fenetreSuivi(m, W, prior(m, k));
+    if (!f) return;
+    const b = {
+      x0: Math.max(0, Math.floor(f.x0) - marge),
+      y0: Math.max(0, Math.floor(f.y0) - marge),
+      x1: Math.min(W, Math.ceil(f.x1) + marge),
+      y1: Math.min(H, Math.ceil(f.y1) + marge),
+    };
+    if (b.x1 - b.x0 >= 4 && b.y1 - b.y0 >= 4) bs.push(b);
+  });
+  let fusion = true;
+  while (fusion) {
+    fusion = false;
+    outer: for (let a = 0; a < bs.length; a++) {
+      for (let c = a + 1; c < bs.length; c++) {
+        const p = bs[a], q = bs[c];
+        if (p.x0 <= q.x1 && q.x0 <= p.x1 && p.y0 <= q.y1 && q.y0 <= p.y1) {
+          bs[a] = { x0: Math.min(p.x0, q.x0), y0: Math.min(p.y0, q.y0), x1: Math.max(p.x1, q.x1), y1: Math.max(p.y1, q.y1) };
+          bs.splice(c, 1);
+          fusion = true;
+          break outer;
+        }
+      }
+    }
+  }
+  return bs;
+}
+
+// Un point jamais suivi (position par défaut ou absente) cherche sa pastille
+// dans la grande fenêtre d'acquisition ; s'il ne la trouve pas, il garde son
+// « perdu » d'origine +1 (jamais le 8 artificiel de l'acquisition).
+function _entreeSuivi(pts) {
+  const acq = [];
+  const entree = pts.map((p, i) => {
+    const c = { ...p };
+    if (!_pointVerrouille(c) && c.origine !== 'pastille' && c.vx === undefined) {
+      acq.push(i);
+      c.perdu = Math.max(c.perdu || 0, 8);
+    }
+    return c;
+  });
+  return { entree, acq };
+}
+function _sortieSuivi(res, pts, acq) {
+  acq.forEach((i) => {
+    const p = res.pts[i];
+    if (p.origine === 'pastille') {
+      p.vx = 0;
+      p.vy = 0;
+    } else p.perdu = (pts[i].perdu || 0) + 1;
+  });
+  return res;
+}
+
+// regions : [{ boite, region: { data (RGBA de la boîte), w, h } }].
+function _suivreRegions(regions, pts, W, H, opts) {
+  const sizeMax = Math.max(200, Math.round((200 * (W * H)) / (1280 * 720)));
+  const blobs = [];
+  regions.forEach(({ boite, region }) => {
+    _detectPastillesCompactes(region.data, region.w, region.h, { sizeMax }).forEach((b) => {
+      blobs.push({ ...b, x: b.x + boite.x0, y: b.y + boite.y0 });
+    });
+  });
+  const { entree, acq } = _entreeSuivi(pts);
+  return _sortieSuivi(_suivreImage(entree, blobs, W, opts), pts, acq);
+}
+
+// lire(boite) -> region. Rend { pts, bilan, boites } ; entrées jamais modifiées.
+function _etapeSuivi(lire, pts, W, H, opts) {
+  const o = opts || {};
+  const boites = _boitesSuivi(pts, W, H, o.prior || (() => null));
+  if (!boites.length) {
+    return { pts: pts.map((p) => ({ ...p })), bilan: { suivis: 0, retrouves: 0, perdus: 0, verrouilles: pts.length, refus: [] }, boites };
+  }
+  const regions = boites.map((boite) => ({ boite, region: lire(boite) }));
+  return { ..._suivreRegions(regions, pts, W, H, o), boites };
+}
+
+// Recopie le résultat DANS les objets existants (index sélectionné, références
+// du dessin et des captures restent valables).
+function _reporterSuivi(markers, pts) {
+  markers.forEach((m, i) => {
+    const p = pts[i];
+    if (!p) return;
+    m.x = p.x;
+    m.y = p.y;
+    if (p.vx !== undefined) m.vx = p.vx;
+    if (p.vy !== undefined) m.vy = p.vy;
+    m.perdu = p.perdu || 0;
+    if (p.origine === undefined) delete m.origine;
+    else m.origine = p.origine;
+  });
+}
+
+// Trajectoire : une ligne par image, [x, y, perdu, origine] par point.
+function _imageTrace(pts) {
+  return pts.map((m) => [m.x === undefined ? null : m.x, m.y === undefined ? null : m.y, m.perdu || 0, m.origine || null]);
+}
+// Rejoue l'image la plus proche de l'instant t ; un point verrouillé n'est pas déplacé.
+// Une image « non suivie » (null, trajectoire du direct) laisse les points où ils sont.
+function _appliquerTrace(trace, t, markers) {
+  if (!trace || !trace.frames || !trace.frames.length || !(trace.hz > 0)) return -1;
+  const i = Math.max(0, Math.min(trace.frames.length - 1, Math.round(t * trace.hz)));
+  const f = trace.frames[i];
+  if (!f) return i;
+  markers.forEach((m, k) => {
+    if (_pointVerrouille(m) || !f[k]) return;
+    m.x = f[k][0];
+    m.y = f[k][1];
+    m.perdu = f[k][2];
+    if (f[k][3]) m.origine = f[k][3];
+    else delete m.origine;
+  });
+  return i;
+}
+
+// Instant (ms) d'une image caméra : heure de CAPTURE si le navigateur la donne
+// (la plus proche de ce qu'enregistre MediaRecorder), sinon heure de présentation,
+// sinon heure de l'appel (jitter possible quand la page est chargée).
+function _instantImage(maintenant, meta) {
+  const m = meta || {};
+  if (typeof m.captureTime === 'number' && isFinite(m.captureTime)) return m.captureTime;
+  if (typeof m.presentationTime === 'number' && isFinite(m.presentationTime)) return m.presentationTime;
+  return maintenant;
+}
+
+// #272 lot 4 — trajectoire ENREGISTRÉE PENDANT LE REC : le suivi en direct
+// tourne déjà à chaque image caméra ; ses positions, datées, deviennent la
+// trajectoire du clip (aucun nouveau calcul au « stop »). Les échantillons
+// {t (s), pts (_imageTrace)} sont rééchantillonnés à la cadence du clip : pour
+// l'image i (instant i/hz), l'échantillon le plus proche à moins de 0,75 période ;
+// sinon l'image est « non suivie » (null) : jamais de position inventée.
+// Le t=0 du clip est la première image enregistrée.
+function _trajectoireDepuisEchantillons(ech, hz, n) {
+  if (!ech || ech.length < 2 || !(hz > 0) || !(n > 0)) return null;
+  const t0 = ech[0].t;
+  const tol = 0.75 / hz;
+  const frames = [];
+  let manquantes = 0;
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / hz;
+    while (j + 1 < ech.length && Math.abs(ech[j + 1].t - t0 - t) <= Math.abs(ech[j].t - t0 - t)) j++;
+    if (Math.abs(ech[j].t - t0 - t) <= tol) frames.push(ech[j].pts);
+    else {
+      frames.push(null);
+      manquantes++;
+    }
+  }
+  return { frames, manquantes };
+}
+
+// #272 lot 4 — RATTRAPAGE des images « non suivies » de la trajectoire du direct.
+// Le clip est relu à vitesse normale ; à chaque image présentée dont la
+// trajectoire est vide, le suivi repart des points de l'image précédente
+// (ou du départ du REC). Une image déjà suivie remet seulement l'état à jour.
+// Jamais de position inventée : image absente = elle reste « non suivie ».
+function _pointsDepuisImage(modele, f, avant, ecart) {
+  return modele.map((m, k) => {
+    const p = { ...m };
+    const c = f[k];
+    if (!c) return p;
+    const a = avant && avant[k];
+    p.vx = a && a.x != null && c[0] != null ? (c[0] - a.x) / Math.max(1, ecart) : 0;
+    p.vy = a && a.y != null && c[1] != null ? (c[1] - a.y) / Math.max(1, ecart) : 0;
+    p.x = c[0];
+    p.y = c[1];
+    p.perdu = c[2];
+    if (c[3]) p.origine = c[3];
+    else delete p.origine;
+    return p;
+  });
+}
+// etat : { pts, idx } (points après l'image idx). Met la trace à jour sur place.
+function _rattraperImage(etat, trace, i, lire, W, H, prior) {
+  if (!trace || !trace.frames || i < 0 || i >= trace.frames.length) return { rempli: false, ignore: true };
+  const f = trace.frames[i];
+  if (f) {
+    etat.pts = _pointsDepuisImage(etat.pts, f, etat.pts, i - etat.idx);
+    etat.idx = i;
+    return { rempli: false };
+  }
+  const r = _etapeSuivi(lire, etat.pts, W, H, { prior });
+  etat.pts = r.pts;
+  etat.idx = i;
+  trace.frames[i] = _imageTrace(r.pts);
+  return { rempli: true };
+}
+function _imagesNonSuivies(trace) {
+  return trace && trace.frames ? trace.frames.filter((f) => !f).length : 0;
+}
+// Un clip enregistré sous charge a MOINS d'images que d'emplacements (l'encodeur
+// en perd) : un emplacement vide de trajectoire où le clip n'a aucune image
+// n'est pas un défaut de suivi. vus = indices des images réellement présentées
+// à la relecture. manquantes = images RÉELLES du clip sans trajectoire ;
+// sansImage = emplacements vides où le clip n'a pas d'image.
+function _bilanRattrapage(trace, vus) {
+  const vides = trace && trace.frames ? trace.frames.map((f, i) => (f ? -1 : i)).filter((i) => i >= 0) : [];
+  const manquantes = vides.filter((i) => vus && vus.has(i)).length;
+  return { manquantes, sansImage: vides.length - manquantes };
+}
+
+// Point à poser quand on clique dans l'image sans en avoir choisi un : d'abord
+// un point jamais trouvé, sinon le premier point perdu (non verrouillé).
+function _premierPointAPlacer(markers) {
+  const vide = markers.findIndex((m) => m.x === null || m.x === undefined);
+  if (vide >= 0) return vide;
+  return markers.findIndex((m) => !_pointVerrouille(m) && (m.perdu || 0) > 0);
+}
+
+// Parcours d'une séquence de n images. cfg : { n, W, H, pts0, prior,
+// lire(i, boite) -> region (async), annule(), onImage(i, pts) }.
+async function _suiviSequence(cfg) {
+  let pts = cfg.pts0.map((p) => ({ ...p }));
+  const frames = [];
+  const prior = cfg.prior || (() => null);
+  for (let i = 0; i < cfg.n; i++) {
+    if (cfg.annule && cfg.annule()) return { annule: true, frames, pts };
+    const boites = _boitesSuivi(pts, cfg.W, cfg.H, prior);
+    if (boites.length) {
+      const regions = [];
+      for (const boite of boites) regions.push({ boite, region: await cfg.lire(i, boite) });
+      pts = _suivreRegions(regions, pts, cfg.W, cfg.H, { prior }).pts;
+    }
+    frames.push(_imageTrace(pts));
+    if (cfg.onImage) cfg.onImage(i, pts);
+  }
+  return { annule: false, frames, pts };
+}
+
+// Libellé du bouton « Suivre » selon l'état.
+function _libelleSuivi(e) {
+  if (e.direct) return { texte: 'Suivi : ' + (e.auto ? 'ON' : 'OFF'), classe: e.auto ? 'btn btn-green' : 'btn' };
+  if (e.seq) return { texte: 'Suivi ' + Math.round((100 * e.seq.i) / Math.max(1, e.seq.n)) + ' % — Annuler', classe: 'btn btn-red' };
+  if (e.rat) return { texte: 'Rattrapage du suivi…', classe: 'btn' };
+  if (e.trace) return { texte: '✓ Suivi fait — Refaire', classe: 'btn btn-green' };
+  return { texte: 'Suivre', classe: 'btn btn-green' };
+}
+
+// ── Écran ────────────────────────────────────────────
+let _recEchantillons = [];
+let vidTrace = null, vidFigee = null, _seqSuivi = null, _recMarkers0 = null, _boucleVidId = 0;
+let _sigListe = '', _dirVid = { ms: 0, analysees: 0, total: 0 };
+
+function _regionCanvas(ctx, b) {
+  const id = ctx.getImageData(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  return { data: _capContrastPixels(id.data), w: id.width, h: id.height };
+}
+function _directVidActif() {
+  const p = document.getElementById('vid-el');
+  return !!(vidStream && p && p.srcObject === vidStream);
+}
+function _planifierImage(player, fn) {
+  if (typeof player.requestVideoFrameCallback === 'function') player.requestVideoFrameCallback(fn);
+  else requestAnimationFrame(() => fn(performance.now(), { mediaTime: player.currentTime }));
+}
+function _majBoutonSuivi() {
+  const b = document.getElementById('btn-vauto');
+  if (!b) return;
+  const l = _libelleSuivi({ direct: _directVidActif(), auto: vAutoDetect, seq: _seqSuivi, rat: _ratEnCours && vidTrace ? { restantes: _imagesNonSuivies(vidTrace) } : null, trace: !!vidTrace });
+  b.textContent = l.texte;
+  b.className = l.classe;
+}
+function _majBoutonReprendre() {
+  const b = document.getElementById('btn-vreprendre');
+  if (b) b.style.display = vidFigee ? '' : 'none';
+}
+function _rafraichirListeSiBesoin(markers) {
+  const sig = _signatureSuivi(markers);
+  if (sig !== _sigListe) {
+    _sigListe = sig;
+    renderMkrList();
+  }
+}
+// Redessine l'image affichée (capture figée, sinon le lecteur) + points.
+function _redessinerVid() {
+  const p = document.getElementById('vid-el');
+  const c = document.getElementById('vid-canvas');
+  if (!p || !c || c.width <= 0) return;
+  const src = vidFigee || (p.readyState >= 2 ? p : null);
+  if (!src) return;
+  const ctx = c.getContext('2d');
+  const view = TESTS[currentTestId]?.view || 'face';
+  ctx.drawImage(src, 0, 0, c.width, c.height);
+  drawOverlay(ctx, c, vidMarkers, selectedVidMkrIdx, view);
+  updateAngleOverlay('vid-angles', vidMarkers, view);
+}
+function _liberFigee() {
+  if (!vidFigee) return;
+  vidFigee = null;
+  _majBoutonReprendre();
+  _redessinerVid();
+}
+function reprendreVid() {
+  _liberFigee();
+}
+
+// Direct : une seule boucle active (jeton), une analyse par image caméra
+// présentée ; si l'analyse est plus lente que la caméra, les images en trop
+// ne sont simplement pas analysées (jamais devinées).
+function _demarrerDirectVid(player, vcanvas) {
+  const jeton = ++_boucleVidId;
+  const ctx = vcanvas.getContext('2d', { willReadFrequently: true });
+  const view = TESTS[currentTestId]?.view || 'face';
+  const W = vcanvas.width, H = vcanvas.height;
+  const prior = _getMarkerPriorPositions(currentTestId, W, H);
+  let dernierUI = 0, derniereMeta = null;
+  _dirVid = { ms: 0, analysees: 0, total: 0 };
+  const suite = (_now, meta) => {
+    if (jeton !== _boucleVidId || !_directVidActif()) return;
+    if (!vidFigee) {
+      const t0 = performance.now();
+      _dirVid.total++;
+      ctx.drawImage(player, 0, 0, W, H);
+      if (vAutoDetect) {
+        try {
+          const r = _etapeSuivi((b) => _regionCanvas(ctx, b), vidMarkers, W, H, { prior });
+          _reporterSuivi(vidMarkers, r.pts);
+          _dirVid.analysees++;
+          if (isRecording) _recEchantillons.push({ t: _instantImage(_now, meta) / 1000, pts: _imageTrace(vidMarkers) });
+        } catch (e) {
+          console.warn('[#272] suivi direct :', e);
+        }
+      }
+      drawOverlay(ctx, vcanvas, vidMarkers, selectedVidMkrIdx, view);
+      const dt = performance.now() - t0;
+      _dirVid.ms = _dirVid.ms ? _dirVid.ms * 0.9 + dt * 0.1 : dt;
+      if (t0 - dernierUI > 200) {
+        dernierUI = t0;
+        updateAngleOverlay('vid-angles', vidMarkers, view);
+        _rafraichirListeSiBesoin(vidMarkers);
+        updateResults();
+        const ok = vidMarkers.filter((m) => _statutPoint(m).etat === 'suivi').length;
+        const el = document.getElementById('vid-info');
+        if (el && vidHzInfo) el.textContent = _libelleCamera(vidHzInfo) + ' · suivi ' + ok + '/' + vidMarkers.length + ' · ' + Math.round(_dirVid.ms) + ' ms/image';
+      }
+    }
+    _planifierImage(player, suite);
+  };
+  _planifierImage(player, suite);
+}
+
+// Clip (enregistré ou importé) en lecture : image + trajectoire à chaque image présentée.
+function _demarrerLectureVid(player, vcanvas) {
+  const jeton = ++_boucleVidId;
+  const ctx = vcanvas.getContext('2d');
+  const view = TESTS[currentTestId]?.view || 'face';
+  let dernierUI = 0;
+  const suite = (_now, meta) => {
+    if (jeton !== _boucleVidId || player.paused || player.ended || player.srcObject) return;
+    if (!vidFigee) {
+      ctx.drawImage(player, 0, 0, vcanvas.width, vcanvas.height);
+      if (vidTrace) _appliquerTrace(vidTrace, meta && meta.mediaTime != null ? meta.mediaTime : player.currentTime, vidMarkers);
+      drawOverlay(ctx, vcanvas, vidMarkers, selectedVidMkrIdx, view);
+      _majTempsVideo(player);
+      const t = performance.now();
+      if (t - dernierUI > 200) {
+        dernierUI = t;
+        updateAngleOverlay('vid-angles', vidMarkers, view);
+        _rafraichirListeSiBesoin(vidMarkers);
+        updateResults();
+      }
+    }
+    _planifierImage(player, suite);
+  };
+  _planifierImage(player, suite);
+}
+
+function _chercherImage(player, t) {
+  return new Promise((res) => {
+    if (Math.abs(player.currentTime - t) < 1e-4 && player.readyState >= 2) return res();
+    let fini = false;
+    const fin = () => {
+      if (fini) return;
+      fini = true;
+      player.removeEventListener('seeked', fin);
+      res();
+    };
+    player.addEventListener('seeked', fin);
+    setTimeout(fin, 2500);
+    player.currentTime = t;
+  });
+}
+
+// Rattrapage en arrière-plan : une SECONDE vidéo cachée relit le clip (la vôtre
+// reste libre : parcours, captures, points). Jusqu'à 3 passes tant qu'il reste
+// des images à compléter et que la passe en a rempli.
+let _ratEnCours = null;
+function _relireClipPourRattrapage(src, trace, W, H, pts0, prior, jeton, vus) {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    v.muted = true;
+    v.playsInline = true;
+    v.src = src;
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    const etat = { pts: pts0.map((p) => ({ ...p })), idx: -1 };
+    let rempli = 0;
+    let fini = false;
+    const fin = () => {
+      if (fini) return;
+      fini = true;
+      try { v.pause(); } catch (e) { /* noop */ }
+      v.removeAttribute('src');
+      v.load();
+      resolve(rempli);
+    };
+    const suite = (_now, meta) => {
+      if (fini) return;
+      if (_ratEnCours !== jeton || vidTrace !== trace) return fin();
+      const i = Math.round(meta.mediaTime * trace.hz);
+      vus.add(i);
+      try {
+        cx.drawImage(v, 0, 0, W, H);
+        const r = _rattraperImage(etat, trace, i, (b) => _regionCanvas(cx, b), W, H, prior);
+        if (r.rempli) {
+          rempli++;
+          if (rempli % 4 === 0) _majBoutonSuivi();
+        }
+      } catch (e) {
+        console.warn('[#272] rattrapage :', e);
+      }
+      v.requestVideoFrameCallback(suite);
+    };
+    v.onended = fin;
+    v.onerror = fin;
+    setTimeout(fin, ((isFinite(trace.n) ? trace.n : 300) / trace.hz + 8) * 1000);
+    v.onloadeddata = () => {
+      v.requestVideoFrameCallback(suite);
+      v.play().catch(fin);
+    };
+  });
+}
+async function _rattraperClip(pts0) {
+  const player = document.getElementById('vid-el');
+  const vcanvas = document.getElementById('vid-canvas');
+  const trace = vidTrace;
+  if (!trace || !player || !player.src || player.srcObject || _ratEnCours || typeof player.requestVideoFrameCallback !== 'function') return;
+  if (!_imagesNonSuivies(trace)) return;
+  const jeton = {};
+  _ratEnCours = jeton;
+  const W = vcanvas.width, H = vcanvas.height;
+  const prior = _getMarkerPriorPositions(currentTestId, W, H);
+  const vus = new Set();
+  try {
+    for (let passe = 0; passe < 3; passe++) {
+      const avant = _imagesNonSuivies(trace);
+      if (!avant || _ratEnCours !== jeton || vidTrace !== trace) break;
+      _majBoutonSuivi();
+      const n = await _relireClipPourRattrapage(player.src, trace, W, H, pts0, prior, jeton, vus);
+      if (!n) break;
+    }
+  } finally {
+    if (_ratEnCours === jeton) _ratEnCours = null;
+  }
+  if (vidTrace === trace) {
+    const bilan = _bilanRattrapage(trace, vus);
+    trace.manquantes = bilan.manquantes;
+    trace.sansImage = bilan.sansImage;
+    const el = document.getElementById('vid-info');
+    if (el && !_seqSuivi) el.textContent = `Enreg. · ${player.duration.toFixed(1)}s · suivi du direct` + (bilan.manquantes ? ` (${bilan.manquantes} images du clip non suivies)` : ' · complet');
+    _majBoutonSuivi();
+  }
+}
+
+// « Suivre » : parcourt tout le clip, image par image, au pas de la cadence.
+async function _lancerSuiviClip(pts0) {
+  const player = document.getElementById('vid-el');
+  const vcanvas = document.getElementById('vid-canvas');
+  if (_seqSuivi || !player || !vcanvas || player.srcObject) return;
+  const d = player.duration;
+  if (!isFinite(d) || !(d > 0)) {
+    const el = document.getElementById('vid-info');
+    if (el) el.textContent = '⚠ Durée de la vidéo inconnue : suivi impossible';
+    return;
+  }
+  const hz = (vidHzInfo && vidHzInfo.hz) || 30;
+  const n = Math.max(1, Math.floor(d * hz));
+  const W = vcanvas.width, H = vcanvas.height;
+  const view = TESTS[currentTestId]?.view || 'face';
+  const tmp = document.createElement('canvas');
+  tmp.width = W;
+  tmp.height = H;
+  const tctx = tmp.getContext('2d', { willReadFrequently: true });
+  const vctx = vcanvas.getContext('2d');
+  const t0 = player.currentTime;
+  player.pause();
+  _liberFigee();
+  _seqSuivi = { i: 0, n, annule: false };
+  _majBoutonSuivi();
+  const prior = _getMarkerPriorPositions(currentTestId, W, H);
+  let r;
+  try {
+    r = await _suiviSequence({
+      n, W, H, prior,
+      pts0: (pts0 || vidMarkers).map((p) => ({ ...p })),
+      annule: () => _seqSuivi.annule,
+      lire: async (i, b) => {
+        await _chercherImage(player, Math.min(d, i / hz));
+        tctx.drawImage(player, 0, 0, W, H);
+        return _regionCanvas(tctx, b);
+      },
+      onImage: (i, pts) => {
+        _seqSuivi.i = i + 1;
+        if (i % 3 === 0) {
+          vctx.drawImage(tmp, 0, 0, W, H);
+          drawOverlay(vctx, vcanvas, pts, -1, view);
+          _majBoutonSuivi();
+        }
+      },
+    });
+  } finally {
+    _seqSuivi = null;
+  }
+  if (!r.annule) {
+    vidTrace = { hz, n, dims: { w: W, h: H }, frames: r.frames };
+    _majBoutonSuivi();
+    _appliquerTrace(vidTrace, t0, vidMarkers);
+  }
+  await _chercherImage(player, t0);
+  _redessinerVid();
+  _rafraichirListeSiBesoin(vidMarkers);
+  updateResults();
+  _majBoutonSuivi();
 }
 
 function detectMarkersAuto(ctx, canvas, markers, view, cb) {

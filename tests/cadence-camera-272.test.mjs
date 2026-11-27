@@ -44,9 +44,9 @@ function monter() {
   }).join('\n');
   const f = new Function(
     'document',
-    'let vidHzInfo=null, vidStream=null;\n' +
+    'let vidHzInfo=null, vidStream=null, libere=0;\nfunction _liberFigee(){ libere++; }\n' +
       corps +
-      '\nreturn { arrondir:_arrondirCadence, contraintes:_contraintesCamera, info:_infoCamera, libelle:_libelleCamera, avis:_avisCameraLente, pas:_pasImage, debit:_debitEnregistrement, depuisTemps:_cadenceDepuisTemps, afficher:_afficherCadence, sonder:_sonderCadenceVideo, options:_optionsEnregistrement, step:stepFrame, set:(h,s)=>{vidHzInfo=h;vidStream=s;}, get:()=>vidHzInfo };'
+      '\nreturn { arrondir:_arrondirCadence, contraintes:_contraintesCamera, info:_infoCamera, libelle:_libelleCamera, avis:_avisCameraLente, pas:_pasImage, debit:_debitEnregistrement, depuisTemps:_cadenceDepuisTemps, afficher:_afficherCadence, sonder:_sonderCadenceVideo, options:_optionsEnregistrement, step:stepFrame, set:(h,s)=>{vidHzInfo=h;vidStream=s;}, get:()=>vidHzInfo, libere:()=>libere };'
   );
   return { ...f(doc), els };
 }
@@ -154,6 +154,7 @@ describe('#272 lot 0bis — cadence caméra', () => {
       m.step(-1);
       expect(lecteur.currentTime).toBeCloseTo(1, 9);
     }
+    expect(m.libere()).toBeGreaterThan(0); // un pas image quitte la capture affichée
     m.set(null, null);
     lecteur.currentTime = 1;
     m.step(1);

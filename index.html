@@ -3799,7 +3799,7 @@
         <div class="cam-ctrls">
           <select id="cam-select" class="inp" style="font-size:12px;padding:4px 8px;max-width:180px;"></select>
           <button class="btn btn-green" id="btn-cam" onclick="toggleCam()">▶ Activer caméra</button>
-          <button class="btn" id="btn-auto" onclick="toggleAutoLive()" style="display:none;">Auto : OFF</button>
+          <button class="btn" id="btn-auto" onclick="toggleAutoLive()" style="display:none;">Suivi : OFF</button>
           <button class="btn" id="btn-redetect" onclick="redetectMarkers()" style="display:none;">🎯 Détecter</button>
           <span class="badge bd" id="cam-st">Inactive</span>
         </div>
@@ -3850,8 +3850,8 @@
             <select id="vcam-select" class="inp" style="font-size:12px;padding:4px 8px;max-width:200px;" onchange=""></select>
             <button class="btn btn-green" id="btn-vcam" onclick="toggleVCam()">▶ Activer caméra</button>
             <button class="btn btn-red" id="btn-vrec" onclick="toggleRec()" style="display:none;">⏺ Rec</button>
-            <button class="btn" id="btn-vauto" onclick="toggleVAutoDetect()" style="display:none;">Auto : OFF</button>
-            <button class="btn" id="btn-vsnap" onclick="snapMarkersToReflectiveBlobs()" style="display:none;">🎯 Caler les capteurs</button>
+            <button class="btn" id="btn-vauto" onclick="toggleVAutoDetect()" style="display:none;">Suivre</button>
+            <button class="btn" id="btn-vreprendre" onclick="reprendreVid()" style="display:none;" title="Quitter la capture affichée et revenir à la vidéo ou au direct">↩ Reprendre</button>
             <button class="btn" id="btn-vzone" onclick="toggleVidZone()" style="display:none;" title="Tracez un rectangle englobant toutes les pastilles (sans chaussures ni sol) : le seuil de détection devient relatif à la zone">◱ Zone</button>
             <button class="btn" onclick="document.getElementById('vid-file-in').click()">Importer</button>
             <input type="file" id="vid-file-in" accept="video/*" style="display:none;" onchange="loadVidFile(this)"/>

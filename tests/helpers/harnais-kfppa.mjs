@@ -95,6 +95,12 @@ export const FONCTIONS = [
   '_detectPastillesCompactes', // #272 lot 2
   '_fenetreSuivi', // #272 lot 3
   '_suivreImage', // #272 lot 3
+  '_premierPointAPlacer', // #272 lot 4
+  '_redessinerVid', // #272 lot 4
+  '_statutPoint', // #272 lot 4
+  '_liberFigee', // #272 lot 4
+  '_majBoutonReprendre', // #272 lot 4
+  '_directVidActif', // #272 lot 4
   '_capContrastPixels', // #279 1c
   '_blobSizeMaxFor', // #279 1c
   'snapMarkersToReflectiveBlobs', // #279 1c
@@ -384,7 +390,7 @@ export function charger(opts = {}) {
     async function prefetchSportPhotos() {}
     let liveMarkers = [];
     // #279 1c — état lu par le placement à la main et le calage sur pastilles.
-    let _image = null, sensThr = 200, capContrast = 1, vidSnapZone = null, vidZoneMode = false, _vidZoneDrag = null, vAutoDetect = true, autoLive = false;
+    let _image = null, sensThr = 200, capContrast = 1, vidSnapZone = null, vidZoneMode = false, _vidZoneDrag = null, vAutoDetect = true, autoLive = false; let vidFigee = null, _seqSuivi = null, vidTrace = null; // #272 lot 4
     function updateAngleOverlay() {}
     function _drawSnapZoneRect() {}
     function _setVidZoneMode() {}
