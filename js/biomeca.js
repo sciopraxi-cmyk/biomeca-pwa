@@ -5079,7 +5079,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v344';
+const APP_BUILD = 'v345';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -16013,9 +16013,16 @@ function _detectPastillesCompactes(data, W, H, opts) {
   const N = W * H;
   const lum = new Float32Array(N);
   const msk = new Uint8Array(N);
+  // #272 lot 3 — fenêtre de recherche (suivi) : seuls les pixels du rectangle
+  // {x0,y0,x1,y1} entrent dans le masque ; une pastille hors fenêtre n'est pas vue.
+  const fen = o.fenetre || null;
   for (let i = 0; i < N; i++) {
     const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
     lum[i] = (r + g + b) / 3;
+    if (fen) {
+      const px = i % W, py = (i / W) | 0;
+      if (px < fen.x0 || px > fen.x1 || py < fen.y0 || py > fen.y1) continue;
+    }
     if (lum[i] >= T && Math.max(r, g, b) - Math.min(r, g, b) <= satMax) msk[i] = 1;
   }
   const seen = new Uint8Array(N);
@@ -16065,6 +16072,145 @@ function _detectPastillesCompactes(data, W, H, opts) {
     out.push({ x: cx, y: cy, size: n, w, h, contraste: Math.round(pic - fond) });
   }
   return out;
+}
+
+// ══════════════════════════════════════════════════════
+// #272 lot 3 — SUIVI IMAGE PAR IMAGE des pastilles (noyau pur, sans écran)
+// ══════════════════════════════════════════════════════
+// Règle de Joël : un point perdu est retrouvé à l'IMAGE SUIVANTE ; jamais
+// d'échange d'identité (refus plutôt que devinette, comme U0) ; un point posé
+// à la main (verrou #272-C) n'est jamais déplacé. Le noyau raisonne en IMAGES
+// (pas de cadence ici : la vitesse est en px par image).
+// Un point suivi : {name, side, x, y, vx, vy, perdu, origine}. perdu = nombre
+// d'images consécutives sans pastille attribuée.
+
+// Position prédite + rayon de la fenêtre de recherche. Le rayon grandit de
+// 50 % par image perdue, plafonné à W/8. Un point sans position (1re image)
+// part du gabarit avec une grande fenêtre.
+function _fenetreSuivi(p, W, prior) {
+  const base = W / 32;
+  const perdu = p.perdu || 0;
+  let cx, cy, r;
+  if (p.x === null || p.x === undefined || p.y === null || p.y === undefined) {
+    if (!prior) return null;
+    cx = prior.x;
+    cy = prior.y;
+    r = W / 8;
+  } else {
+    cx = p.x + (p.vx || 0) * (perdu + 1);
+    cy = p.y + (p.vy || 0) * (perdu + 1);
+    r = Math.min(W / 8, base * Math.pow(1.5, perdu));
+  }
+  return { cx, cy, r, x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r };
+}
+
+// pts : points avant l'image ; blobs : taches détectées sur l'image courante.
+// Rend { pts, bilan } sans modifier les entrées. Une tache n'est attribuée
+// que si elle est la seule dans la fenêtre, ou nettement la plus proche de la
+// position prédite (la 2e est à plus de 2× sa distance) ; une tache réclamée
+// par deux points n'est donnée qu'à celui qui en est nettement plus proche ;
+// l'ordre vertical haut→bas par côté (D/G) doit rester celui du gabarit.
+function _suivreImage(pts, blobs, W, opts) {
+  const o = opts || {};
+  const ratio = o.ratio !== undefined ? o.ratio : 0.5;
+  const prior = o.prior || (() => null);
+  const ordre = o.ordreVertical !== false;
+  const rV = _rayonVerrou(W);
+  const res = pts.map((p) => ({ ...p }));
+  const verr = res.filter(_pointVerrouille);
+  // Les taches sous un point verrouillé lui appartiennent.
+  const libres = blobs.filter((b) => !verr.some((m) => m.x !== null && Math.hypot(b.x - m.x, b.y - m.y) <= rV));
+  const sideIdx = {};
+  const rang = res.map((m) => {
+    sideIdx[m.side] = (sideIdx[m.side] || 0) + 1;
+    return sideIdx[m.side] - 1;
+  });
+  const statut = res.map(() => null); // null | 'ok' | 'absent' | 'ambigu' | 'conflit' | 'ordre' | 'verrou'
+  const choix = res.map(() => null); // {b, d}
+  res.forEach((m, i) => {
+    if (_pointVerrouille(m)) {
+      statut[i] = 'verrou';
+      return;
+    }
+    const f = _fenetreSuivi(m, W, prior(m, rang[i]));
+    if (!f) {
+      statut[i] = 'absent';
+      return;
+    }
+    const cand = libres
+      .map((b) => ({ b, d: Math.hypot(b.x - f.cx, b.y - f.cy) }))
+      .filter((c) => c.d <= f.r)
+      .sort((c1, c2) => c1.d - c2.d);
+    if (cand.length === 0) statut[i] = 'absent';
+    else if (cand.length > 1 && cand[0].d > ratio * cand[1].d) statut[i] = 'ambigu';
+    else {
+      choix[i] = cand[0];
+      statut[i] = 'ok';
+    }
+  });
+  // Une même tache réclamée par plusieurs points.
+  libres.forEach((b) => {
+    const rec = [];
+    res.forEach((m, i) => {
+      if (statut[i] === 'ok' && choix[i].b === b) rec.push(i);
+    });
+    if (rec.length < 2) return;
+    rec.sort((i1, i2) => choix[i1].d - choix[i2].d);
+    const gagnant = choix[rec[0]].d <= ratio * choix[rec[1]].d ? rec[0] : -1;
+    rec.forEach((i) => {
+      if (i !== gagnant) statut[i] = 'conflit';
+    });
+  });
+  // Ordre vertical par côté : une inversion refuse les points attribués en cause.
+  if (ordre) {
+    ['D', 'G'].forEach((side) => {
+      for (let tour = 0; tour < res.length; tour++) {
+        const seq = [];
+        res.forEach((m, i) => {
+          if (m.side !== side) return;
+          if (statut[i] === 'ok') seq.push({ i, y: choix[i].b.y });
+          else if (statut[i] === 'verrou' && m.y !== null) seq.push({ i, y: m.y });
+        });
+        let inv = null;
+        for (let k = 1; k < seq.length; k++) if (seq[k].y <= seq[k - 1].y) inv = [seq[k - 1], seq[k]];
+        if (!inv) break;
+        inv.forEach((e) => {
+          if (statut[e.i] === 'ok') statut[e.i] = 'ordre';
+        });
+      }
+    });
+  }
+  const bilan = { suivis: 0, retrouves: 0, perdus: 0, verrouilles: 0, refus: [] };
+  res.forEach((m, i) => {
+    if (statut[i] === 'verrou') {
+      bilan.verrouilles++;
+      return;
+    }
+    if (statut[i] === 'ok') {
+      const n = choix[i].b;
+      const avant = m.perdu || 0;
+      if (m.x !== null && m.x !== undefined) {
+        m.vx = (n.x - m.x) / (avant + 1);
+        m.vy = (n.y - m.y) / (avant + 1);
+      } else {
+        m.vx = 0;
+        m.vy = 0;
+      }
+      m.x = n.x;
+      m.y = n.y;
+      m.perdu = 0;
+      m.origine = 'pastille';
+      if (avant > 0) bilan.retrouves++;
+      bilan.suivis++;
+      return;
+    }
+    // Refus ou absence : position JAMAIS inventée, valeur exclue (règle 1c).
+    m.perdu = (m.perdu || 0) + 1;
+    if (m.origine === 'pastille') m.origine = 'defaut';
+    bilan.perdus++;
+    if (statut[i] !== 'absent') bilan.refus.push({ name: m.name, motif: statut[i] });
+  });
+  return { pts: res, bilan };
 }
 
 // #111 — Layout prior par test pour les marqueurs sans position connue.
