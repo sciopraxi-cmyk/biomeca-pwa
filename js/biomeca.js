@@ -5079,7 +5079,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v345';
+const APP_BUILD = 'v346';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -5248,6 +5248,7 @@ function _loadMarkerOpacity() {
 let markerOpacity = _loadMarkerOpacity();
 
 // Caméra vidéo
+let camHzInfo = null, vidHzInfo = null; // #272 lot 0bis : cadence réelle lue sur la piste
 let vidStream = null, mediaRec = null, recChunks = [], isRecording = false;
 let vAutoDetect = false;
 
@@ -11153,6 +11154,82 @@ function capturePhotoSlot(slotIdx) {
 // ══════════════════════════════════════════════════════
 // CAMÉRA LIVE (mode photo)
 // ══════════════════════════════════════════════════════
+// #272 lot 0bis — cadence réelle de la caméra (webcam, smartphone, tablette).
+// On DEMANDE la meilleure cadence (« ideal » 120, jamais « exact » ni « min » :
+// une caméra qui ne sait pas doit s'ouvrir quand même) puis on LIT ce que la
+// piste a obtenu. Paliers acceptés : 24, 30, 60, 120 (à 5 % près : 29,97 -> 30) ;
+// toute autre valeur plausible est gardée telle quelle ; valeur absente ou
+// absurde -> null (l'appelant se rabat sur 30 Hz « estimée »).
+function _arrondirCadence(hz) {
+  const v = Number(hz);
+  if (!isFinite(v) || v < 1 || v > 480) return null;
+  const paliers = [24, 30, 60, 120];
+  for (let i = 0; i < paliers.length; i++) {
+    if (Math.abs(v - paliers[i]) / paliers[i] <= 0.05) return paliers[i];
+  }
+  return Math.round(v);
+}
+function _contraintesCamera(selCam) {
+  const base = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 120 } };
+  const video = selCam
+    ? Object.assign({ deviceId: { exact: selCam } }, base)
+    : Object.assign({ facingMode: 'environment' }, base);
+  return { video: video, audio: false };
+}
+function _infoCamera(track, wRepli, hRepli) {
+  const s = (track && typeof track.getSettings === 'function' && track.getSettings()) || {};
+  const hz = _arrondirCadence(s.frameRate);
+  return { w: s.width || wRepli || 0, h: s.height || hRepli || 0, hz: hz || 30, estimee: !hz };
+}
+function _libelleCamera(i) {
+  const dim = i.w && i.h ? i.w + '×' + i.h + ' à ' : '';
+  return 'Caméra : ' + dim + i.hz + ' Hz' + (i.estimee ? ' (estimée)' : '');
+}
+function _avisCameraLente(i) {
+  if (!i || i.estimee || !(i.hz < 30)) return '';
+  return 'Caméra lente (' + i.hz + ' Hz) : le suivi des gestes rapides sera moins précis. L\'analyse continue.';
+}
+function _pasImage(hz) {
+  return 1 / (_arrondirCadence(hz) || 30);
+}
+function _debitEnregistrement(w, h, hz) {
+  if (!(w > 0 && h > 0 && hz >= 60)) return 0;
+  return Math.min(25000000, Math.round(w * h * hz * 0.07));
+}
+// Cadence d'une vidéo lue : médiane des écarts entre images présentées
+// (requestVideoFrameCallback -> mediaTime). Moins de 3 écarts : inconnue.
+function _cadenceDepuisTemps(temps) {
+  const t = (temps || []).filter(function (x) { return isFinite(x); }).sort(function (a, b) { return a - b; });
+  const ecarts = [];
+  for (let i = 1; i < t.length; i++) if (t[i] - t[i - 1] > 1e-6) ecarts.push(t[i] - t[i - 1]);
+  if (ecarts.length < 3) return null;
+  ecarts.sort(function (a, b) { return a - b; });
+  return _arrondirCadence(1 / ecarts[Math.floor(ecarts.length / 2)]);
+}
+function _afficherCadence(prefixe, info) {
+  const avis = document.getElementById(prefixe + '-cadence-avis');
+  const msg = _avisCameraLente(info);
+  if (avis) { avis.textContent = msg; avis.style.display = msg ? '' : 'none'; }
+}
+// Lecture passive : à la première lecture d'une vidéo, relève 12 images.
+function _sonderCadenceVideo(player) {
+  if (!player || typeof player.requestVideoFrameCallback !== 'function' || player._sondeCadence) return;
+  player._sondeCadence = true;
+  const temps = [];
+  const suite = function (_now, meta) {
+    temps.push(meta.mediaTime);
+    if (temps.length < 12) { player.requestVideoFrameCallback(suite); return; }
+    const hz = _cadenceDepuisTemps(temps);
+    if (hz) {
+      vidHzInfo = { w: player.videoWidth, h: player.videoHeight, hz: hz, estimee: false };
+      const el = document.getElementById('vid-info');
+      if (el && !vidStream) el.textContent = player.videoWidth + '×' + player.videoHeight + ' · ' + hz + ' Hz';
+      _afficherCadence('vid', vidHzInfo);
+    }
+  };
+  player.requestVideoFrameCallback(suite);
+}
+
 async function toggleCam() {
   if (camStream) { stopCam(); return; }
   try {
@@ -11166,9 +11243,7 @@ async function toggleCam() {
     // 6 à 9 px, donc au-dessus du seuil de fiabilité.
     // « ideal » et jamais « exact » : une caméra incapable de 1080p doit
     // continuer à fonctionner en dégradé plutôt qu'échouer à s'ouvrir.
-    camStream = await navigator.mediaDevices.getUserMedia(selCam
-      ? {video:{deviceId:{exact:selCam},width:{ideal:1920},height:{ideal:1080}},audio:false}
-      : {video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}},audio:false});
+    camStream = await navigator.mediaDevices.getUserMedia(_contraintesCamera(selCam));
     const canvas = document.getElementById('ph-canvas');
     const wrap = document.getElementById('ph-wrap');
     const vEl = document.createElement('video');
@@ -11176,7 +11251,9 @@ async function toggleCam() {
     vEl.onloadedmetadata = () => {
       canvas.width=vEl.videoWidth||640; canvas.height=vEl.videoHeight||360;
       wrap.style.minHeight='auto';
-      document.getElementById('ph-info').textContent=`${canvas.width}×${canvas.height}`;
+      camHzInfo = _infoCamera(camStream&&camStream.getVideoTracks()[0], canvas.width, canvas.height);
+      document.getElementById('ph-info').textContent=_libelleCamera(camHzInfo);
+      _afficherCadence('ph', camHzInfo);
       document.getElementById('btn-auto').style.display='';
       document.getElementById('btn-redetect').style.display='';
       document.getElementById('cam-st').textContent='Active'; document.getElementById('cam-st').className='badge bg';
@@ -11195,6 +11272,7 @@ async function toggleCam() {
 }
 
 function stopCam() {
+  camHzInfo=null; _afficherCadence('ph', null);
   if(camStream) camStream.getTracks().forEach(t=>t.stop()); camStream=null;
   if(animId) cancelAnimationFrame(animId); animId=null;
   document.getElementById('btn-cam').textContent='Activer caméra'; document.getElementById('btn-cam').className='btn btn-green';
@@ -11322,17 +11400,9 @@ async function toggleVCam() {
   if(vidStream) { stopVCam(); return; }
   try {
     const selCam = document.getElementById('vcam-select')?.value;
-    // #272-A — 1280×720 -> 1920×1080, même raison mesurée que la caméra
-    // photo : en 720p une pastille de 5 mm fait 4 à 6 px au cadrage de
-    // travail, plage où la détection est INTERMITTENTE selon le calage
-    // sous-pixel. « ideal » conservé : une caméra qui ne sait pas faire
-    // 1080p doit continuer en dégradé.
-    const constraints = {
-      audio: false,
-      video: selCam
-        ? {deviceId:{exact:selCam}, width:{ideal:1920}, height:{ideal:1080}}
-        : {facingMode:'environment', width:{ideal:1920}, height:{ideal:1080}}
-    };
+    // #272-A + lot 0bis — 1920×1080 « ideal » et meilleure cadence (jusqu'à
+    // 120 Hz) « ideal » : une caméra qui ne sait pas continue en dégradé.
+    const constraints = _contraintesCamera(selCam);
     vidStream=await navigator.mediaDevices.getUserMedia(constraints);
     const player=document.getElementById('vid-el');
     const vcanvas=document.getElementById('vid-canvas');
@@ -11341,7 +11411,9 @@ async function toggleVCam() {
       vcanvas.width=player.videoWidth||640; vcanvas.height=player.videoHeight||360;
       _majVidRatio(player); // #269 publie le rapport reel du flux
       _majVidLayout(); // #273 chrome PUIS vignettes — l ordre importe
-      document.getElementById('vid-info').textContent=`Live ${vcanvas.width}×${vcanvas.height}`;
+      vidHzInfo = _infoCamera(vidStream&&vidStream.getVideoTracks()[0], vcanvas.width, vcanvas.height);
+      document.getElementById('vid-info').textContent=_libelleCamera(vidHzInfo);
+      _afficherCadence('vid', vidHzInfo);
       document.getElementById('btn-vrec').style.display='';
       document.getElementById('btn-vauto').style.display='';
       document.getElementById('btn-vsnap').style.display='';
@@ -11370,6 +11442,8 @@ function loadVidFile(input) {
   const player=document.getElementById('vid-el');
   const vcanvas=document.getElementById('vid-canvas');
   player.srcObject=null; player.src=URL.createObjectURL(file);
+  vidHzInfo=null; player._sondeCadence=false; _afficherCadence('vid', null);
+  player.addEventListener('playing', ()=>_sonderCadenceVideo(player), {once:true});
   player.onloadedmetadata=()=>{
     vcanvas.width=player.videoWidth||640; vcanvas.height=player.videoHeight||360;
     _majVidRatio(player); // #269 publie le rapport reel du flux
@@ -15143,7 +15217,7 @@ function _majTempsVideo(player) {
 }
 
 function togglePlay(){const p=document.getElementById('vid-el');if(p.paused){p.play();document.getElementById('btn-play').textContent='⏸';}else{p.pause();document.getElementById('btn-play').textContent='▶';}}
-function stepFrame(dir){const p=document.getElementById('vid-el');p.pause();p.currentTime=Math.max(0,Math.min(p.duration||0,p.currentTime+dir/30));document.getElementById('btn-play').textContent='▶';}
+function stepFrame(dir){const p=document.getElementById('vid-el');p.pause();p.currentTime=Math.max(0,Math.min(p.duration||0,p.currentTime+dir*_pasImage(vidHzInfo&&vidHzInfo.hz)));document.getElementById('btn-play').textContent='▶';}
 function seekVid(val){const p=document.getElementById('vid-el');if(p.duration)p.currentTime=(val/1000)*p.duration;}
 
 // #200-2 — Codecs de secours, essayés SEULEMENT si le constructeur par défaut
@@ -15160,6 +15234,14 @@ function _pickRecFallbackMimeType() {
   return REC_MIME_FALLBACKS.find(t => MediaRecorder.isTypeSupported(t)) || '';
 }
 
+// #272 lot 0bis — à 60 Hz et plus, débit proportionnel (sinon le débit par défaut
+// du navigateur fait perdre des images) ; en dessous, options par défaut.
+function _optionsEnregistrement() {
+  const i = vidHzInfo;
+  const d = i ? _debitEnregistrement(i.w, i.h, i.hz) : 0;
+  return d ? { videoBitsPerSecond: d } : {};
+}
+
 function toggleRec() {
   if(!vidStream){alert('Activez la caméra live.');return;}
   if(isRecording){
@@ -15167,7 +15249,7 @@ function toggleRec() {
   } else {
     recChunks=[];
     try {
-      mediaRec = new MediaRecorder(vidStream);
+      mediaRec = new MediaRecorder(vidStream, _optionsEnregistrement());
     } catch (err) {
       console.warn('MediaRecorder() par défaut a échoué, tentative avec mimeType explicite', err);
       const fallback = _pickRecFallbackMimeType();
@@ -15180,7 +15262,7 @@ function toggleRec() {
         return;
       }
       try {
-        mediaRec = new MediaRecorder(vidStream, { mimeType: fallback });
+        mediaRec = new MediaRecorder(vidStream, Object.assign(_optionsEnregistrement(), { mimeType: fallback }));
       } catch (err2) {
         console.error('MediaRecorder init failed even with fallback mimeType', fallback, err2);
         alert("Impossible de démarrer l'enregistrement avec cette caméra (format vidéo non supporté par le navigateur).");
