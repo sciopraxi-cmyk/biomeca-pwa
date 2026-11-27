@@ -3879,6 +3879,14 @@
           
           </div>
           <input type="range" min="0" max="1000" value="0" id="timeline" oninput="seekVid(this.value)" style="width:100%;"/>
+          <!-- #236 — aide au placement des capteurs : zoom (réel, défilable) et
+               contraste (affichage ET pixels analysés par la détection). -->
+          <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
+            <input type="range" min="1" max="4" step="0.25" value="1" id="cap-zoom-sl-vid" class="cap-zoom-slider" style="flex:1;" oninput="setCapZoom(this.value)"/>
+            <span style="font-size:10px;color:var(--mut);min-width:60px;" id="cap-zoom-lbl-vid" class="cap-zoom-label">Zoom:1.00x</span>
+          </div>
+          <details id="vid-affichage" style="margin-top:6px;">
+            <summary style="cursor:pointer;font-size:11px;color:var(--mut);">⚙ Affichage (taille, opacité, contraste)</summary>
           <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
             <input type="range" min="0.3" max="1.5" step="0.05" value="0.55" id="marker-size-sl-vid" class="marker-size-slider" style="flex:1;" oninput="setMarkerSizeFactor(this.value)"/>
             <span style="font-size:10px;color:var(--mut);min-width:60px;" id="marker-size-lbl-vid" class="marker-size-label">Taille:0.55</span>
@@ -3887,19 +3895,14 @@
             <input type="range" min="0.15" max="1.0" step="0.05" value="0.5" id="marker-opacity-sl-vid" class="marker-opacity-slider" style="flex:1;" oninput="setMarkerOpacity(this.value)"/>
             <span style="font-size:10px;color:var(--mut);min-width:60px;" id="marker-opacity-lbl-vid" class="marker-opacity-label">Opacité:0.50</span>
           </div>
-          <!-- #236 — aide au placement des capteurs : zoom (réel, défilable) et
-               contraste (affichage ET pixels analysés par la détection). -->
-          <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
-            <input type="range" min="1" max="4" step="0.25" value="1" id="cap-zoom-sl-vid" class="cap-zoom-slider" style="flex:1;" oninput="setCapZoom(this.value)"/>
-            <span style="font-size:10px;color:var(--mut);min-width:60px;" id="cap-zoom-lbl-vid" class="cap-zoom-label">Zoom:1.00x</span>
-          </div>
           <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
             <input type="range" min="1" max="3" step="0.1" value="1" id="cap-contrast-sl-vid" class="cap-contrast-slider" style="flex:1;" oninput="setCapContrast(this.value)"/>
             <span style="font-size:10px;color:var(--mut);min-width:60px;" id="cap-contrast-lbl-vid" class="cap-contrast-label" title="Agit aussi sur la détection automatique des pastilles">Contraste:1.0</span>
             <button class="btn cap-view-reset" onclick="resetCapView()" style="font-size:10px;padding:3px 8px;" title="Zoom 1x et contraste normal">⟲</button>
           </div>
+          </details>
           <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;margin-bottom:4px;">
-            <div style="font-size:10px;color:var(--mut);">Frames (<span id="frame-count">0</span>)</div>
+            <div style="font-size:10px;color:var(--mut);">Captures (<span id="frame-count">0</span>)</div>
             <button class="btn" onclick="resetAllFrames()" style="font-size:10px;padding:3px 8px;">Effacer tout</button>
           </div>
           <div class="frames-strip" id="frames-strip"></div>

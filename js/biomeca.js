@@ -15120,11 +15120,26 @@ function setupVidCanvas(player, vcanvas) {
     if(vAutoDetect) detectMarkersAuto(ctx,vcanvas,vidMarkers,view,()=>{renderMkrList();updateResults();});
     drawOverlay(ctx,vcanvas,vidMarkers,selectedVidMkrIdx,view);
     updateAngleOverlay('vid-angles',vidMarkers,view);
-    const t2=player.currentTime,d=player.duration||1;
-    document.getElementById('time-disp').textContent=`${t2.toFixed(2)}/${d.toFixed(2)}s`;
-    document.getElementById('timeline').value=Math.round(t2/d*1000);
+    _majTempsVideo(player);
     updateResults();
   };
+}
+
+// Un flux caméra n'a pas de durée (Infinity) : « Direct » et pas de barre de
+// défilement ; une vidéo enregistrée garde « t / durée » et la barre.
+function _texteTemps(t, d) {
+  if (d === Infinity) return 'Direct';
+  const dd = Number.isFinite(d) ? d : 0;
+  return `${t.toFixed(2)}/${dd.toFixed(2)}s`;
+}
+function _majTempsVideo(player) {
+  const t = player.currentTime;
+  const d = player.duration;
+  const direct = d === Infinity;
+  document.getElementById('time-disp').textContent = _texteTemps(t, d);
+  const tl = document.getElementById('timeline');
+  tl.style.display = direct ? 'none' : '';
+  if (!direct) tl.value = Math.round((t / (d || 1)) * 1000);
 }
 
 function togglePlay(){const p=document.getElementById('vid-el');if(p.paused){p.play();document.getElementById('btn-play').textContent='⏸';}else{p.pause();document.getElementById('btn-play').textContent='▶';}}
