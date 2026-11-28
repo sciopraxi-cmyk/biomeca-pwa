@@ -93,6 +93,11 @@ export const FONCTIONS = [
   '_getMarkerPriorPositions', // #279 1c
   '_detectReflectiveBlobs', // #279 1c
   '_detectPastillesCompactes', // #272 lot 2
+  '_detectPastillesContraste', // #272 zone
+  '_choisirAlignes', // #272 zone
+  '_zoneVidCourante', // #272 zone
+  '_zoomPourZone', // #272 zone
+  '_priorVid', // #272 zone
   '_fenetreSuivi', // #272 lot 3
   '_suivreImage', // #272 lot 3
   '_premierPointAPlacer', // #272 lot 4
@@ -353,7 +358,17 @@ export function charger(opts = {}) {
       createElement: () => ({
         width: 0, height: 0, _points: false,
         // #279 1c — image synthétique fournie par le test (calage sur pastilles).
-        getContext: () => ({ drawImage() {}, getImageData: (_x, _y, w, h) => ({ data: _image ? Uint8ClampedArray.from(_image.data) : new Uint8ClampedArray(w * h * 4) }) }),
+        getContext: () => ({ drawImage() {}, getImageData: (x0, y0, w, h) => {
+          if (_image && _image.w) { // #272 zone : image à dimensions connues → lecture d'un RECTANGLE
+            const d = new Uint8ClampedArray(w * h * 4);
+            for (let y = 0; y < h; y++) {
+              const s0 = ((y0 + y) * _image.w + x0) * 4;
+              d.set(_image.data.subarray(s0, s0 + w * 4), y * w * 4);
+            }
+            return { data: d };
+          }
+          return { data: _image ? Uint8ClampedArray.from(_image.data) : new Uint8ClampedArray(w * h * 4) };
+        } }),
         toDataURL(type) {
           // Calque (PNG) : encode ce que drawOverlay a reçu — vue, points, options.
           if (type === 'image/png') return 'data:image/png;base64,CALQUE' + encodeURIComponent(JSON.stringify(this._trace || null));
@@ -437,6 +452,7 @@ export function charger(opts = {}) {
         if ('taille' in o) markerSizeFactor = o.taille;
         if ('opacite' in o) markerOpacity = o.opacite;
         if ('image' in o) _image = o.image; // #279 1c
+        if ('zone' in o) vidSnapZone = o.zone; // #272 zone
         // #279 étape 4
         if ('patients' in o) patients = o.patients;
         if ('pageActive' in o) _pageActive = o.pageActive;

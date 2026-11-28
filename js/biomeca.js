@@ -5079,7 +5079,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v349';
+const APP_BUILD = 'v351';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -15180,6 +15180,7 @@ function setupVidCanvas(player, vcanvas) {
         alert('Zone trop petite — tracez un rectangle englobant toutes les pastilles.');
       } else {
         vidSnapZone={x:zx,y:zy,w:zw,h:zh};
+        _cadrerSurZone(vidSnapZone);
         snapMarkersToReflectiveBlobs();
       }
       return;
@@ -15342,6 +15343,7 @@ function toggleRec() {
 function toggleVAutoDetect(){
   if(_directVidActif()) vAutoDetect=!vAutoDetect;
   else if(_seqSuivi) _seqSuivi.annule=true;
+  else if(_ratEnCours&&vidTrace&&vidTrace.source==='clip'){ _ratEnCours=null; vidTrace=null; } // annule le suivi rapide du clip
   else { _ratEnCours=null; _lancerSuiviClip(vidMarkers); }
   _majBoutonSuivi();
 }
@@ -16358,18 +16360,144 @@ function _suivreImage(pts, blobs, W, opts) {
   return { pts: res, bilan };
 }
 
+// #272 zone — détecteur par CONTRASTE LOCAL : une pastille est un point plus
+// clair que son voisinage immédiat (carré de côté 2R+1), même quand elle ne sature
+// pas (genou KFPPA : pic ≈ 230, peau voisine ≈ 125). Le seuil haut du détecteur
+// compact (232) les manquait. Composantes 4-connexes ; taille, forme et
+// remplissage bornés ; position = barycentre pondéré par l'excès de clarté.
+// Renvoie [{x,y,size,contraste}] (size = pixels). `ech` = définition / 1280.
+function _detectPastillesContraste(data, W, H, opts) {
+  const o = opts || {};
+  const ech = o.ech || 1;
+  const R = o.R !== undefined ? o.R : Math.max(6, Math.round(7 * ech));
+  const dMin = o.dMin !== undefined ? o.dMin : 30;
+  const lumMin = o.lumMin !== undefined ? o.lumMin : 150;
+  const satMax = o.satMax !== undefined ? o.satMax : 55;
+  const sizeMin = o.sizeMin !== undefined ? o.sizeMin : 6;
+  const sizeMax = o.sizeMax !== undefined ? o.sizeMax : Math.max(200, Math.round(200 * ech * ech));
+  const aspMax = o.aspMax !== undefined ? o.aspMax : 2.2;
+  const N = W * H;
+  const lum = new Float32Array(N);
+  const sat = new Uint8Array(N);
+  for (let i = 0, j = 0; i < N; i++, j += 4) {
+    const r = data[j], g = data[j + 1], b = data[j + 2];
+    lum[i] = (r + g + b) / 3;
+    sat[i] = Math.max(r, g, b) - Math.min(r, g, b);
+  }
+  // image intégrale (Float64 : somme exacte sur 1920×1080)
+  const S = W + 1;
+  const ii = new Float64Array(S * (H + 1));
+  for (let y = 0; y < H; y++) {
+    let row = 0;
+    for (let x = 0; x < W; x++) {
+      row += lum[y * W + x];
+      ii[(y + 1) * S + x + 1] = ii[y * S + x + 1] + row;
+    }
+  }
+  const moy = (x, y) => {
+    const x0 = Math.max(0, x - R), x1 = Math.min(W, x + R + 1);
+    const y0 = Math.max(0, y - R), y1 = Math.min(H, y + R + 1);
+    return (ii[y1 * S + x1] - ii[y0 * S + x1] - ii[y1 * S + x0] + ii[y0 * S + x0]) / ((x1 - x0) * (y1 - y0));
+  };
+  const masque = new Uint8Array(N);
+  const exces = new Float32Array(N);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (lum[i] < lumMin || sat[i] > satMax) continue;
+      const e = lum[i] - moy(x, y);
+      if (e >= dMin) { masque[i] = 1; exces[i] = e; }
+    }
+  }
+  const vu = new Uint8Array(N);
+  const res = [];
+  const pile = [];
+  for (let i0 = 0; i0 < N; i0++) {
+    if (!masque[i0] || vu[i0]) continue;
+    pile.length = 0;
+    pile.push(i0);
+    vu[i0] = 1;
+    let n = 0, sx = 0, sy = 0, sw = 0, x0 = W, x1 = -1, y0 = H, y1 = -1, ok = true, pic = 0;
+    while (pile.length) {
+      const i = pile.pop();
+      const x = i % W, y = (i - x) / W;
+      n++;
+      if (n > sizeMax) ok = false;
+      const w = exces[i];
+      sx += x * w; sy += y * w; sw += w;
+      if (lum[i] > pic) pic = lum[i];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0 && masque[i - 1] && !vu[i - 1]) { vu[i - 1] = 1; pile.push(i - 1); }
+      if (x < W - 1 && masque[i + 1] && !vu[i + 1]) { vu[i + 1] = 1; pile.push(i + 1); }
+      if (y > 0 && masque[i - W] && !vu[i - W]) { vu[i - W] = 1; pile.push(i - W); }
+      if (y < H - 1 && masque[i + W] && !vu[i + W]) { vu[i + W] = 1; pile.push(i + W); }
+    }
+    if (!ok || n < sizeMin) continue;
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    if (Math.max(bw, bh) > aspMax * Math.min(bw, bh)) continue;
+    if (n < 0.5 * bw * bh) continue;
+    res.push({ x: sx / sw, y: sy / sw, size: n, contraste: sw / n, pic });
+  }
+  return res;
+}
+
+// #272 zone — quand une zone contient PLUS de taches que de points (reflets, bouteille,
+// texte), on garde le jeu de `n` taches le mieux ALIGNÉ en colonne (jambe) avec des
+// écarts verticaux plausibles ; si deux jeux se valent, on REFUSE (null) plutôt que
+// de deviner (outil clinique). `ecartMax` = largeur de colonne tolérée (px).
+// `groupe` = true (MLA, 3 points d'un même pied, sans colonne) : critère = le jeu le
+// plus RAMASSÉ (diagonale de la boîte englobante ≤ ecartMax).
+function _choisirAlignes(blobs, n, ecartMax, groupe) {
+  if (blobs.length <= n) return blobs.slice().sort((a, b) => a.y - b.y);
+  const cand = blobs.slice().sort((a, b) => b.contraste - a.contraste).slice(0, 14);
+  const combos = [];
+  const rec = (deb, cur) => {
+    if (cur.length === n) { combos.push(cur.slice()); return; }
+    for (let i = deb; i < cand.length; i++) { cur.push(cand[i]); rec(i + 1, cur); cur.pop(); }
+  };
+  rec(0, []);
+  const notes = [];
+  combos.forEach((c) => {
+    const arr = c.slice().sort((a, b) => a.y - b.y);
+    const xs = arr.map((b) => b.x);
+    const ys = arr.map((b) => b.y);
+    const spread = groupe
+      ? Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))
+      : Math.max(...xs) - Math.min(...xs);
+    if (spread > ecartMax) return;
+    const gaps = [];
+    for (let k = 1; k < arr.length; k++) gaps.push(arr[k].y - arr[k - 1].y);
+    if (!groupe && Math.min(...gaps) < 6) return;
+    const ls = arr.map((b) => Math.log(b.size));
+    const mls = ls.reduce((a, b) => a + b, 0) / ls.length;
+    const disp = Math.sqrt(ls.reduce((a, b) => a + (b - mls) * (b - mls), 0) / ls.length);
+    // une pastille réfléchissante est la tache la plus CLAIRE de sa région : le pic moyen
+    // départage deux jeux également alignés (reflet gris de 190 contre pastille à 250).
+    const pic = arr.reduce((a, b) => a + (b.pic || 255), 0) / arr.length;
+    notes.push({ arr, note: spread / ecartMax + disp + (255 - pic) / 100 });
+  });
+  if (!notes.length) return null;
+  notes.sort((a, b) => a.note - b.note);
+  if (notes.length > 1 && notes[1].note < notes[0].note * 1.5 + 0.05) return null;
+  return notes[0].arr;
+}
+
 // #111 — Layout prior par test pour les marqueurs sans position connue.
 // Retourne une fn (marker, idxInSide) → {x,y}|null. Source de vérité unique :
 // detectMarkersAuto et snapMarkersToReflectiveBlobs s'y appuient pour le
 // placement par défaut et pour la référence de matching des pastilles.
-function _getMarkerPriorPositions(testId, W, H) {
+function _getMarkerPriorPositions(testId, W, H, zone) {
   const t = TESTS[testId];
   if (!t) return () => null;
   const type = t.markers || '';
+  // #272 zone — avec une zone posée, le gabarit se range DANS la zone (jamais
+  // sur les 25 % / 75 % de l'image entière : les capteurs resteraient hors zone).
+  const bx = zone ? zone.x : 0, by = zone ? zone.y : 0;
+  const bw = zone ? zone.w : W, bh = zone ? zone.h : H;
   // KFPPA face : EIAS→Rotule→Tarse, côté D = gauche image, G = droite.
   if (type === 'genou-bi') {
-    const xD = W * 0.25, xG = W * 0.75;
-    const ys = [H * 0.20, H * 0.50, H * 0.80];
+    const xD = bx + bw * 0.25, xG = bx + bw * 0.75;
+    const ys = [by + bh * 0.20, by + bh * 0.50, by + bh * 0.80];
     return (m, idxInSide) => ({
       x: m.side === 'D' ? xD : xG,
       y: ys[idxInSide] !== undefined ? ys[idxInSide] : ys[0],
@@ -16378,9 +16506,9 @@ function _getMarkerPriorPositions(testId, W, H) {
   // MLA profil : FMHp à gauche, TN sommet, CAp à droite (résolution par nom).
   if (type === 'mla') {
     const byPrefix = {
-      FMHp: { x: W * 0.20, y: H * 0.65 },
-      TN:   { x: W * 0.50, y: H * 0.30 },
-      CAp:  { x: W * 0.80, y: H * 0.65 },
+      FMHp: { x: bx + bw * 0.20, y: by + bh * 0.65 },
+      TN:   { x: bx + bw * 0.50, y: by + bh * 0.30 },
+      CAp:  { x: bx + bw * 0.80, y: by + bh * 0.65 },
     };
     return (m) => {
       for (const key of Object.keys(byPrefix)) {
@@ -16391,14 +16519,24 @@ function _getMarkerPriorPositions(testId, W, H) {
   }
   // AP-BI dos : 4 points par côté de haut en bas (Milieu mollet → Calca inf).
   if (type === 'ap-bi') {
-    const xD = W * 0.70, xG = W * 0.30;
-    const yStart = H * 0.20, yStep = H * 0.20;
+    const xD = bx + bw * 0.70, xG = bx + bw * 0.30;
+    const yStart = by + bh * 0.20, yStep = bh * 0.20;
     return (m, idxInSide) => ({
       x: m.side === 'D' ? xD : xG,
       y: yStart + idxInSide * yStep,
     });
   }
   return () => null;
+}
+
+// #272 zone — gabarit et fenêtres du canevas VIDÉO : toujours rangés dans la zone
+// posée (vidSnapZone), relue à chaque appel car le praticien peut la tracer ou
+// l'effacer pendant le direct.
+function _zoneVidCourante() {
+  return typeof vidSnapZone !== 'undefined' ? vidSnapZone : null;
+}
+function _priorVid(W, H) {
+  return (m, k) => _getMarkerPriorPositions(currentTestId, W, H, _zoneVidCourante())(m, k);
 }
 
 // ══════════════════════════════════════════════════════
@@ -16437,7 +16575,7 @@ function _signatureSuivi(markers) {
 // touchent sont fusionnés ; une colonne de points D et une colonne de points G
 // donnent donc deux petites zones, pas un grand rectangle qui les englobe.
 // [] si rien à chercher.
-function _boitesSuivi(pts0, W, H, prior) {
+function _boitesSuivi(pts0, W, H, prior, zone) {
   const pts = _entreeSuivi(pts0).entree; // même fenêtre élargie que l'acquisition
   const rang = {};
   const marge = 12;
@@ -16453,6 +16591,13 @@ function _boitesSuivi(pts0, W, H, prior) {
       x1: Math.min(W, Math.ceil(f.x1) + marge),
       y1: Math.min(H, Math.ceil(f.y1) + marge),
     };
+    // #272 zone — la recherche ne sort jamais de la zone posée par le praticien.
+    if (zone) {
+      b.x0 = Math.max(b.x0, Math.floor(zone.x));
+      b.y0 = Math.max(b.y0, Math.floor(zone.y));
+      b.x1 = Math.min(b.x1, Math.ceil(zone.x + zone.w));
+      b.y1 = Math.min(b.y1, Math.ceil(zone.y + zone.h));
+    }
     if (b.x1 - b.x0 >= 4 && b.y1 - b.y0 >= 4) bs.push(b);
   });
   let fusion = true;
@@ -16515,7 +16660,7 @@ function _suivreRegions(regions, pts, W, H, opts) {
 // lire(boite) -> region. Rend { pts, bilan, boites } ; entrées jamais modifiées.
 function _etapeSuivi(lire, pts, W, H, opts) {
   const o = opts || {};
-  const boites = _boitesSuivi(pts, W, H, o.prior || (() => null));
+  const boites = _boitesSuivi(pts, W, H, o.prior || (() => null), o.zone || null);
   if (!boites.length) {
     return { pts: pts.map((p) => ({ ...p })), bilan: { suivis: 0, retrouves: 0, perdus: 0, verrouilles: pts.length, refus: [] }, boites };
   }
@@ -16619,7 +16764,7 @@ function _pointsDepuisImage(modele, f, avant, ecart) {
   });
 }
 // etat : { pts, idx } (points après l'image idx). Met la trace à jour sur place.
-function _rattraperImage(etat, trace, i, lire, W, H, prior) {
+function _rattraperImage(etat, trace, i, lire, W, H, prior, zone) {
   if (!trace || !trace.frames || i < 0 || i >= trace.frames.length) return { rempli: false, ignore: true };
   const f = trace.frames[i];
   if (f) {
@@ -16627,11 +16772,16 @@ function _rattraperImage(etat, trace, i, lire, W, H, prior) {
     etat.idx = i;
     return { rempli: false };
   }
-  const r = _etapeSuivi(lire, etat.pts, W, H, { prior });
+  const r = _etapeSuivi(lire, etat.pts, W, H, { prior, zone: zone || null });
   etat.pts = r.pts;
   etat.idx = i;
   trace.frames[i] = _imageTrace(r.pts);
   return { rempli: true };
+}
+// Part (en %) des emplacements du clip déjà suivis (affichée sur le bouton).
+function _pctSuiviClip(trace) {
+  const n = trace && trace.frames ? trace.frames.length : 0;
+  return n ? Math.round((100 * (n - _imagesNonSuivies(trace))) / n) : 0;
 }
 function _imagesNonSuivies(trace) {
   return trace && trace.frames ? trace.frames.filter((f) => !f).length : 0;
@@ -16663,7 +16813,7 @@ async function _suiviSequence(cfg) {
   const prior = cfg.prior || (() => null);
   for (let i = 0; i < cfg.n; i++) {
     if (cfg.annule && cfg.annule()) return { annule: true, frames, pts };
-    const boites = _boitesSuivi(pts, cfg.W, cfg.H, prior);
+    const boites = _boitesSuivi(pts, cfg.W, cfg.H, prior, cfg.zone || null);
     if (boites.length) {
       const regions = [];
       for (const boite of boites) regions.push({ boite, region: await cfg.lire(i, boite) });
@@ -16679,6 +16829,7 @@ async function _suiviSequence(cfg) {
 function _libelleSuivi(e) {
   if (e.direct) return { texte: 'Suivi : ' + (e.auto ? 'ON' : 'OFF'), classe: e.auto ? 'btn btn-green' : 'btn' };
   if (e.seq) return { texte: 'Suivi ' + Math.round((100 * e.seq.i) / Math.max(1, e.seq.n)) + ' % — Annuler', classe: 'btn btn-red' };
+  if (e.rat && e.rat.clip) return { texte: 'Suivi ' + e.rat.pct + ' % — Annuler', classe: 'btn btn-red' };
   if (e.rat) return { texte: 'Rattrapage du suivi…', classe: 'btn' };
   if (e.trace) return { texte: '✓ Suivi fait — Refaire', classe: 'btn btn-green' };
   return { texte: 'Suivre', classe: 'btn btn-green' };
@@ -16704,7 +16855,7 @@ function _planifierImage(player, fn) {
 function _majBoutonSuivi() {
   const b = document.getElementById('btn-vauto');
   if (!b) return;
-  const l = _libelleSuivi({ direct: _directVidActif(), auto: vAutoDetect, seq: _seqSuivi, rat: _ratEnCours && vidTrace ? { restantes: _imagesNonSuivies(vidTrace) } : null, trace: !!vidTrace });
+  const l = _libelleSuivi({ direct: _directVidActif(), auto: vAutoDetect, seq: _seqSuivi, rat: _ratEnCours && vidTrace ? { restantes: _imagesNonSuivies(vidTrace), clip: vidTrace.source === 'clip', pct: _pctSuiviClip(vidTrace) } : null, trace: !!vidTrace });
   b.textContent = l.texte;
   b.className = l.classe;
 }
@@ -16750,7 +16901,7 @@ function _demarrerDirectVid(player, vcanvas) {
   const ctx = vcanvas.getContext('2d', { willReadFrequently: true });
   const view = TESTS[currentTestId]?.view || 'face';
   const W = vcanvas.width, H = vcanvas.height;
-  const prior = _getMarkerPriorPositions(currentTestId, W, H);
+  const prior = _priorVid(W, H);
   let dernierUI = 0, derniereMeta = null;
   _dirVid = { ms: 0, analysees: 0, total: 0 };
   const suite = (_now, meta) => {
@@ -16761,7 +16912,7 @@ function _demarrerDirectVid(player, vcanvas) {
       ctx.drawImage(player, 0, 0, W, H);
       if (vAutoDetect) {
         try {
-          const r = _etapeSuivi((b) => _regionCanvas(ctx, b), vidMarkers, W, H, { prior });
+          const r = _etapeSuivi((b) => _regionCanvas(ctx, b), vidMarkers, W, H, { prior, zone: _zoneVidCourante() });
           _reporterSuivi(vidMarkers, r.pts);
           _dirVid.analysees++;
           if (isRecording) _recEchantillons.push({ t: _instantImage(_now, meta) / 1000, pts: _imageTrace(vidMarkers) });
@@ -16833,7 +16984,7 @@ function _chercherImage(player, t) {
 // reste libre : parcours, captures, points). Jusqu'à 3 passes tant qu'il reste
 // des images à compléter et que la passe en a rempli.
 let _ratEnCours = null;
-function _relireClipPourRattrapage(src, trace, W, H, pts0, prior, jeton, vus) {
+function _relireClipPourRattrapage(src, trace, W, H, pts0, prior, jeton, vus, vitesse) {
   return new Promise((resolve) => {
     const v = document.createElement('video');
     v.muted = true;
@@ -16861,7 +17012,7 @@ function _relireClipPourRattrapage(src, trace, W, H, pts0, prior, jeton, vus) {
       vus.add(i);
       try {
         cx.drawImage(v, 0, 0, W, H);
-        const r = _rattraperImage(etat, trace, i, (b) => _regionCanvas(cx, b), W, H, prior);
+        const r = _rattraperImage(etat, trace, i, (b) => _regionCanvas(cx, b), W, H, prior, _zoneVidCourante());
         if (r.rempli) {
           rempli++;
           if (rempli % 4 === 0) _majBoutonSuivi();
@@ -16873,8 +17024,9 @@ function _relireClipPourRattrapage(src, trace, W, H, pts0, prior, jeton, vus) {
     };
     v.onended = fin;
     v.onerror = fin;
-    setTimeout(fin, ((isFinite(trace.n) ? trace.n : 300) / trace.hz + 8) * 1000);
+    setTimeout(fin, ((isFinite(trace.n) ? trace.n : 300) / trace.hz / (vitesse || 1) + 8) * 1000);
     v.onloadeddata = () => {
+      v.playbackRate = vitesse || 1;
       v.requestVideoFrameCallback(suite);
       v.play().catch(fin);
     };
@@ -16889,15 +17041,17 @@ async function _rattraperClip(pts0) {
   const jeton = {};
   _ratEnCours = jeton;
   const W = vcanvas.width, H = vcanvas.height;
-  const prior = _getMarkerPriorPositions(currentTestId, W, H);
+  const prior = _priorVid(W, H);
   const vus = new Set();
   try {
     for (let passe = 0; passe < 3; passe++) {
       const avant = _imagesNonSuivies(trace);
       if (!avant || _ratEnCours !== jeton || vidTrace !== trace) break;
       _majBoutonSuivi();
-      const n = await _relireClipPourRattrapage(player.src, trace, W, H, pts0, prior, jeton, vus);
+      const n = await _relireClipPourRattrapage(player.src, trace, W, H, pts0, prior, jeton, vus, passe === 0 ? 1 : 0.75);
       if (!n) break;
+      // quelques emplacements vides en bout de clip = en général pas d'image à cet endroit : pas de passe de plus
+      if (_imagesNonSuivies(trace) <= Math.max(2, Math.ceil(0.02 * trace.frames.length))) break;
     }
   } finally {
     if (_ratEnCours === jeton) _ratEnCours = null;
@@ -16907,7 +17061,14 @@ async function _rattraperClip(pts0) {
     trace.manquantes = bilan.manquantes;
     trace.sansImage = bilan.sansImage;
     const el = document.getElementById('vid-info');
-    if (el && !_seqSuivi) el.textContent = `Enreg. · ${player.duration.toFixed(1)}s · suivi du direct` + (bilan.manquantes ? ` (${bilan.manquantes} images du clip non suivies)` : ' · complet');
+    const etiquette = trace.source === 'clip' ? `Clip · ${player.duration.toFixed(1)}s · suivi` : `Enreg. · ${player.duration.toFixed(1)}s · suivi du direct`;
+    if (el && !_seqSuivi) el.textContent = etiquette + (bilan.manquantes ? ` (${bilan.manquantes} images du clip non suivies)` : ' · complet');
+    if (trace.source === 'clip') {
+      _appliquerTrace(trace, player.currentTime, vidMarkers);
+      _redessinerVid();
+      _rafraichirListeSiBesoin(vidMarkers);
+      updateResults();
+    }
     _majBoutonSuivi();
   }
 }
@@ -16926,6 +17087,15 @@ async function _lancerSuiviClip(pts0) {
   const hz = (vidHzInfo && vidHzInfo.hz) || 30;
   const n = Math.max(1, Math.floor(d * hz));
   const W = vcanvas.width, H = vcanvas.height;
+  // Lecture continue d'une vidéo cachée (~9 ms/image) au lieu d'un seek par
+  // image (~180 ms) ; l'ancien parcours reste le repli sans requestVideoFrameCallback.
+  if (typeof player.requestVideoFrameCallback === 'function' && player.src) {
+    _liberFigee();
+    player.pause();
+    vidTrace = { hz, n, dims: { w: W, h: H }, frames: new Array(n).fill(null), source: 'clip' };
+    _majBoutonSuivi();
+    return _rattraperClip((pts0 || vidMarkers).map((p) => ({ ...p })));
+  }
   const view = TESTS[currentTestId]?.view || 'face';
   const tmp = document.createElement('canvas');
   tmp.width = W;
@@ -16937,11 +17107,11 @@ async function _lancerSuiviClip(pts0) {
   _liberFigee();
   _seqSuivi = { i: 0, n, annule: false };
   _majBoutonSuivi();
-  const prior = _getMarkerPriorPositions(currentTestId, W, H);
+  const prior = _priorVid(W, H);
   let r;
   try {
     r = await _suiviSequence({
-      n, W, H, prior,
+      n, W, H, prior, zone: _zoneVidCourante(),
       pts0: (pts0 || vidMarkers).map((p) => ({ ...p })),
       annule: () => _seqSuivi.annule,
       lire: async (i, b) => {
@@ -16984,7 +17154,7 @@ function detectMarkersAuto(ctx, canvas, markers, view, cb) {
   // snapMarkersToReflectiveBlobs (source unique, cf. genou-bi/mla/ap-bi
   // ci-dessus — comportement inchangé, juste factorisé).
   if (markersType === 'genou-bi' || markersType === 'mla' || markersType === 'ap-bi') {
-    const priorFn = _getMarkerPriorPositions(testId, W, H);
+    const priorFn = _getMarkerPriorPositions(testId, W, H, canvas.id === 'vid-canvas' ? _zoneVidCourante() : null);
     const idxBySide = { D: 0, G: 0, '': 0 };
     markers.forEach((m) => {
       const j = idxBySide[m.side] !== undefined ? idxBySide[m.side]++ : 0;
@@ -17036,6 +17206,37 @@ function detectMarkersAuto(ctx, canvas, markers, view, cb) {
 // marqueur ne peut se caler que sur la pastille la plus proche de sa position
 // anatomique attendue, pas juste la première trouvée. Pas de blob à portée →
 // marqueur conservé tel quel. Le drag manuel reste possible ensuite.
+// #272 zone — CADRAGE AUTOMATIQUE : zoom (par pas de 0,25, borné à CAP_ZOOM_MAX) qui
+// fait occuper à la zone ~90 % du cadre ; 1 si la zone remplit déjà l'image.
+function _zoomPourZone(zone, W, H, zmax) {
+  if (!zone || !(zone.w > 0) || !(zone.h > 0) || !(W > 0) || !(H > 0)) return 1;
+  const brut = 0.9 * Math.min(W / zone.w, H / zone.h);
+  const pas = Math.floor(brut * 4) / 4;
+  return Math.max(1, Math.min(zmax || 4, pas));
+}
+// Zoom puis défilement du cadre vidéo pour centrer la zone (le zoom existant de #236 :
+// canvasXY reste exact à tout niveau, les mesures ne changent pas).
+let _zoomAvantZone = null;
+function _cadrerSurZone(zone) {
+  const vC = document.getElementById('vid-canvas');
+  if (!zone || !vC || !(vC.width > 0)) return;
+  if (_zoomAvantZone === null) _zoomAvantZone = capZoom;
+  setCapZoom(_zoomPourZone(zone, vC.width, vC.height, CAP_ZOOM_MAX));
+  const wrap = document.getElementById('vid-wrap');
+  const zoomEl = document.getElementById('vid-zoom');
+  if (!wrap || !zoomEl) return;
+  const cx = ((zone.x + zone.w / 2) / vC.width) * zoomEl.offsetWidth;
+  const cy = ((zone.y + zone.h / 2) / vC.height) * zoomEl.offsetHeight;
+  wrap.scrollLeft = Math.max(0, cx - wrap.clientWidth / 2);
+  wrap.scrollTop = Math.max(0, cy - wrap.clientHeight / 2);
+}
+function _rendreCadrage() {
+  if (_zoomAvantZone === null) return;
+  const z = _zoomAvantZone;
+  _zoomAvantZone = null;
+  setCapZoom(z);
+}
+
 // #111 — Mode Zone : active/désactive le tracé du rectangle de calage.
 // Re-cliquer pendant le mode annule ; re-cliquer avec une zone posée l'efface
 // (retour au calage plein cadre).
@@ -17046,6 +17247,7 @@ function toggleVidZone() {
   }
   if (!vidZoneMode && vidSnapZone) {
     vidSnapZone = null;
+    _rendreCadrage();
     const vEl = document.getElementById('vid-el');
     const vC = document.getElementById('vid-canvas');
     if (vEl && vC && vC.width > 0 && vEl.readyState >= 2) {
@@ -17098,6 +17300,7 @@ function snapMarkersToReflectiveBlobs() {
   // #111-Zone — si une zone est posée, la détection s'y restreint : les
   // coordonnées des blobs sont ensuite ré-exprimées en coords canvas.
   const zone = vidSnapZone;
+  const ech = Math.max(1, W / 1280); // définition relative (pastilles plus grosses en 1080p)
   const offX = zone ? zone.x : 0;
   const offY = zone ? zone.y : 0;
   const dW = zone ? zone.w : W;
@@ -17149,6 +17352,10 @@ function snapMarkersToReflectiveBlobs() {
     let fb = zone
       ? raw.slice()
       : raw.filter((b) => b.x > W * 0.03 && b.x < W * 0.97 && b.y > H * 0.05 && b.y < H * 0.95);
+    if (zone) {
+      // #272 zone — une tache hors zone n'existe pas (marge de 2 px de lecture).
+      fb = fb.filter((b) => b.x >= zone.x - 2 && b.x <= zone.x + zone.w + 2 && b.y >= zone.y - 2 && b.y <= zone.y + zone.h + 2);
+    }
     // b) Tailles aberrantes vs médiane (prises au sol, gros reflets) — les
     //    pastilles d'une même session ont des tailles homogènes.
     if (fb.length >= 3) {
@@ -17160,6 +17367,15 @@ function snapMarkersToReflectiveBlobs() {
     //    jambe (colonne x serrée) — on écarte ce qui s'en éloigne trop.
     const bySide = { D: [], G: [], '': [] };
     fb.forEach((b) => bySide[sideOf(b)].push(b));
+    // #272 zone — plus de taches que de points : garder le jeu aligné (refus si ambigu).
+    // Seulement avec une ZONE posée : le praticien y a cadré les jambes ; sans zone, des taches
+    // en trop restent un refus (U0 : jamais de substitution d'identité).
+    ['D', 'G'].forEach((s) => {
+      if (zone && expected[s] >= 2 && bySide[s].length > expected[s]) {
+        const sel = _choisirAlignes(bySide[s], expected[s], W * 0.08, false);
+        if (sel) bySide[s] = sel;
+      }
+    });
     ['D', 'G'].forEach((s) => {
       const arr = bySide[s];
       if (arr.length < 2) return;
@@ -17170,6 +17386,11 @@ function snapMarkersToReflectiveBlobs() {
     bySide.D.sort((b1, b2) => b1.y - b2.y);
     bySide.G.sort((b1, b2) => b1.y - b2.y);
     bySide[''] = fb;
+    // #272 zone — MLA (points sans côté) : 3 taches de plus que prévu → jeu le plus ramassé.
+    if (zone && expected[''] >= 3 && fb.length > expected['']) {
+      const sel = _choisirAlignes(fb, expected[''], W * 0.25, true);
+      if (sel) bySide[''] = sel;
+    }
     return bySide;
   };
   // Répartition verticale plausible : écarts homogènes (facteur ≤ 2,5).
@@ -17182,23 +17403,40 @@ function snapMarkersToReflectiveBlobs() {
     for (let gi = 1; gi < arr.length; gi++) gaps.push(arr[gi].y - arr[gi - 1].y);
     const mn = Math.min(...gaps);
     const mx = Math.max(...gaps);
-    return mn > 0 && mx / mn <= 2.5;
+    return mn > 0 && mx / mn <= 4;
   };
+  // #272 zone — avec une zone posée, TOUT capteur non posé à la main est rangé dans la
+  // zone (gabarit relatif à la zone) : aucun capteur ne reste hors zone, même si le
+  // calage est refusé ensuite. Les points « main » (🔒) ne bougent pas.
+  if (zone) {
+    const prZ = _getMarkerPriorPositions(currentTestId, W, H, zone);
+    const rang = {};
+    vidMarkers.forEach((m) => {
+      const k = (rang[m.side] = (rang[m.side] || 0) + 1) - 1;
+      if (_pointVerrouille(m)) return;
+      const hors = m.x === null || m.x < zone.x || m.x > zone.x + zone.w || m.y < zone.y || m.y > zone.y + zone.h;
+      if (!hors && m.origine === 'pastille') return;
+      const pz = prZ(m, k);
+      if (pz) { m.x = pz.x; m.y = pz.y; m.origine = 'defaut'; m.perdu = 0; delete m.vx; delete m.vy; }
+    });
+  }
   let best = null;
   let bestScore = -1;
   // #272 lot 2 — première passe : détecteur COMPACT (lm = null). Les paliers
   // de luminosité de l'ancien détecteur restent en repli : le calage garde la
   // meilleure des passes (score), et s'arrête à la première qui donne les deux
   // côtés exacts. Jamais moins bon qu'avant sur le critère du score.
-  for (const lm of [null, ...lumSteps]) {
+  for (const lm of [null, 'contraste', ...lumSteps]) {
     // Zone : saturation relâchée (le cadrage exclut déjà les parasites
     // colorés), coordonnées ré-exprimées en coords canvas via l'offset.
     const rawLocal =
       lm === null
         ? _detectPastillesCompactes(data, dW, dH, zone ? { satMax: 55 } : {})
-        : _detectReflectiveBlobs(data, dW, dH, zone ? { lumMin: lm, satMax: 45 } : { lumMin: lm });
+        : lm === 'contraste'
+          ? _detectPastillesContraste(data, dW, dH, { ech })
+          : _detectReflectiveBlobs(data, dW, dH, zone ? { lumMin: lm, satMax: 45 } : { lumMin: lm });
     const raw = zone
-      ? rawLocal.map((b) => ({ x: b.x + offX, y: b.y + offY, size: b.size }))
+      ? rawLocal.map((b) => ({ x: b.x + offX, y: b.y + offY, size: b.size, contraste: b.contraste || 0, pic: b.pic || 255 }))
       : rawLocal;
     const bySide = filterBlobs(raw);
     let score = 0;
@@ -17238,7 +17476,7 @@ function snapMarkersToReflectiveBlobs() {
   //    complet UNIQUEMENT si compte exact + géométrie plausible ; sinon
   //    affinage prudent par proximité de la position actuelle et bilan
   //    chiffré — jamais de devinette sur un outil clinique.
-  const priorFn = _getMarkerPriorPositions(currentTestId, W, H);
+  const priorFn = _getMarkerPriorPositions(currentTestId, W, H, zone);
   let assigned = 0;
   const bilanCotes = [];
   // #272-C — points verrouillés (origine 'main') : jamais déplacés ni
@@ -17345,6 +17583,12 @@ function snapMarkersToReflectiveBlobs() {
     );
   } else if (assigned === 0) {
     alert("Aucun capteur n'a pu être calé. Ajustez l'éclairage ou déplacez les capteurs à la main.");
+  }
+  if (!zone && assigned < vidMarkers.length) {
+    // #272 zone — sans zone, la scène entière est analysée (bouteilles, texte, reflets) et
+    // les pastilles d'une caméra un peu éloignée sont petites : cadrer d'abord la zone aide.
+    if (typeof _avisDiscret === 'function')
+      _avisDiscret('Calage incomplet : tracez d’abord la zone (◱ Zone) autour des pastilles — l’image se cadre dessus et seules les pastilles de la zone sont cherchées.');
   }
 }
 

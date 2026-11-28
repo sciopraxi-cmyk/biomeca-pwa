@@ -198,7 +198,7 @@ describe('#272 lot 2 — détecteur compact (images synthétiques)', () => {
     expect(mesure(compact, 1280, 720, { fond: 150, diam: 3 }, 4, 47).rappel).toBe(0);
   }, 30000);
   it('7. Branchement — le calage appelle le détecteur compact en première passe, l’ancien reste en repli', () => {
-    expect(SRC).toContain('for (const lm of [null, ...lumSteps])');
+    expect(SRC).toContain("for (const lm of [null, 'contraste', ...lumSteps])");
     expect(SRC).toContain('_detectPastillesCompactes(data, dW, dH');
     expect(SRC).toContain('_detectReflectiveBlobs(data, dW, dH, zone ?');
   }, 30000);

@@ -35,6 +35,7 @@ const F = new Function(
       'function _instantImage',
       'function _pointsDepuisImage',
       'function _rattraperImage',
+      'function _pctSuiviClip',
       'function _imagesNonSuivies',
       'function _bilanRattrapage',
       'function _premierPointAPlacer',
@@ -43,7 +44,7 @@ const F = new Function(
     ]
       .map((n) => extraire(SRC, n))
       .join('\n') +
-    '\nreturn { fenetre:_fenetreSuivi, statut:_statutPoint, signature:_signatureSuivi, boites:_boitesSuivi, etape:_etapeSuivi, reporter:_reporterSuivi, imageTrace:_imageTrace, appliquer:_appliquerTrace, depuisEch:_trajectoireDepuisEchantillons, instant:_instantImage, rattraper:_rattraperImage, nonSuivies:_imagesNonSuivies, bilan:_bilanRattrapage, depuisImage:_pointsDepuisImage, premier:_premierPointAPlacer, sequence:_suiviSequence, libelle:_libelleSuivi };'
+    '\nreturn { fenetre:_fenetreSuivi, statut:_statutPoint, signature:_signatureSuivi, boites:_boitesSuivi, etape:_etapeSuivi, reporter:_reporterSuivi, imageTrace:_imageTrace, appliquer:_appliquerTrace, depuisEch:_trajectoireDepuisEchantillons, instant:_instantImage, rattraper:_rattraperImage, nonSuivies:_imagesNonSuivies, pct:_pctSuiviClip, bilan:_bilanRattrapage, depuisImage:_pointsDepuisImage, premier:_premierPointAPlacer, sequence:_suiviSequence, libelle:_libelleSuivi };'
 )();
 
 const W = 640,
@@ -220,6 +221,17 @@ describe('#272 lot 4 — zones de lecture', () => {
     expect(trois).toHaveLength(1);
     expect(trois[0].x0).toBeLessThan(100);
     expect(trois[0].x1).toBeGreaterThan(160);
+  });
+  it('#272 zone — avec une zone posée, aucune fenêtre de recherche ne sort de la zone ; un point dont la fenêtre est hors zone n’est pas cherché', () => {
+    const zone = { x: 80, y: 60, w: 100, h: 90 };
+    const bs = F.boites([suivi(100, 100), suivi(400, 300)], W, H, prior, zone);
+    expect(bs).toHaveLength(1);
+    expect(bs[0].x0).toBeGreaterThanOrEqual(80);
+    expect(bs[0].y0).toBeGreaterThanOrEqual(60);
+    expect(bs[0].x1).toBeLessThanOrEqual(180);
+    expect(bs[0].y1).toBeLessThanOrEqual(150);
+    // sans zone : les deux points sont cherchés, fenêtres plus grandes (comportement inchangé)
+    expect(F.boites([suivi(100, 100), suivi(400, 300)], W, H, prior)).toHaveLength(2);
   });
   it("les zones restent dans l'image près des bords ; rien à lire si le point est hors image", () => {
     const coin = F.boites([suivi(5, 5)], W, H, prior)[0];
@@ -792,6 +804,62 @@ describe('#272 lot 4 — rattrapage des images non suivies', () => {
     expect(clip).toContain('trace.manquantes = bilan.manquantes');
     expect(extraire(SRC, 'function _relireClipPourRattrapage')).toContain('vus.add(i)');
     expect(clip).toContain('if (!n) break;');
+  });
+});
+
+describe("#272 — « Suivre » rapide d'un clip importé (lecture continue)", () => {
+  it('pourcentage = emplacements déjà suivis / total', () => {
+    const f = [[1]];
+    expect(F.pct({ frames: [f, f, null, null] })).toBe(50);
+    expect(F.pct({ frames: [null, null, null] })).toBe(0);
+    expect(F.pct({ frames: [f, f] })).toBe(100);
+    expect(F.pct({ frames: [f, null, null] })).toBe(33);
+    expect(F.pct(null)).toBe(0);
+    expect(F.pct({ frames: [] })).toBe(0);
+  });
+  it('libellé : suivi du clip = pourcentage + Annuler ; rattrapage du direct inchangé', () => {
+    expect(F.libelle({ rat: { clip: true, pct: 42 } }).texte).toBe('Suivi 42 % — Annuler');
+    expect(F.libelle({ rat: { clip: true, pct: 42 } }).classe).toBe('btn btn-red');
+    expect(F.libelle({ rat: { clip: false, restantes: 3 } }).texte).toBe('Rattrapage du suivi…');
+    expect(F.libelle({ rat: { clip: true, pct: 5 }, trace: true }).texte).toContain('Annuler');
+  });
+  it('câblage : lecture continue si requestVideoFrameCallback, sinon ancien parcours ; trace vide du clip ; bouton annule', () => {
+    const l = extraire(SRC, 'async function _lancerSuiviClip');
+    expect(l).toContain("typeof player.requestVideoFrameCallback === 'function' && player.src");
+    expect(l).toContain("new Array(n).fill(null), source: 'clip'");
+    expect(l).toContain('return _rattraperClip(');
+    expect(l.indexOf('return _rattraperClip(')).toBeLessThan(l.indexOf('_suiviSequence({'));
+    const t = extraire(SRC, 'function toggleVAutoDetect');
+    expect(t).toContain("vidTrace.source==='clip'");
+    expect(t.indexOf("vidTrace.source==='clip'")).toBeLessThan(
+      t.indexOf('_lancerSuiviClip(vidMarkers)')
+    );
+    const c = extraire(SRC, 'async function _rattraperClip');
+    expect(c).toContain("trace.source === 'clip'");
+    expect(c).toContain('_appliquerTrace(trace, player.currentTime, vidMarkers)');
+    expect(c).toContain('passe === 0 ? 1 : 0.75');
+    expect(c).toContain('Math.max(2, Math.ceil(0.02 * trace.frames.length))');
+    const r = extraire(SRC, 'function _relireClipPourRattrapage');
+    expect(r).toContain('v.playbackRate = vitesse || 1');
+    expect(r).toContain('/ (vitesse || 1) + 8');
+  });
+  it('suivre un clip sans suivi préalable : la trajectoire se remplit image par image, sans position inventée', () => {
+    const R = fabrique(7);
+    const n = 20;
+    const trace = { hz: 30, n, frames: new Array(n).fill(null), source: 'clip' };
+    const images = Array.from({ length: n }, (_, i) => image(verite(i, 30), R));
+    const etat = { pts: defaut(), idx: -1 };
+    // images 5 et 6 jamais présentées par l'écran : elles restent vides
+    for (let i = 0; i < n; i++) {
+      if (i === 5 || i === 6) continue;
+      F.rattraper(etat, trace, i, lecteur(images[i], null), W, H, prior);
+    }
+    expect(F.nonSuivies(trace)).toBe(2);
+    expect(trace.frames[5]).toBeNull();
+    expect(trace.frames[6]).toBeNull();
+    expect(F.pct(trace)).toBe(90);
+    const vus = new Set(Array.from({ length: n }, (_, i) => i).filter((i) => i !== 5 && i !== 6));
+    expect(F.bilan(trace, vus).manquantes).toBe(0);
   });
 });
 
