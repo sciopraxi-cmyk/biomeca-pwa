@@ -21,6 +21,7 @@ const F = new Function(
       'function _fenetreSuivi',
       'function _suivreImage',
       'function _detectPastillesCompactes',
+      'function _detectPastillesContraste',
       'function _statutPoint',
       'function _signatureSuivi',
       'function _boitesSuivi',
@@ -139,6 +140,25 @@ const lecteur = (data, compte) => (b) => {
   return { data: out, w, h };
 };
 const ecart = (pts, v) => Math.max(...pts.map((p, i) => Math.hypot(p.x - v[i].x, p.y - v[i].y)));
+
+describe('#272 mouvement — le suivi n’accroche que des taches CLAIRES (pic ≥ 190)', () => {
+  const imageDisque = (pic) => {
+    const d = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < W * H; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 125; d[i * 4 + 3] = 255; }
+    for (let y = 90; y <= 110; y++)
+      for (let x = 90; x <= 110; x++)
+        if (Math.hypot(x - 100, y - 100) <= 4.2) { const k = (y * W + x) * 4; d[k] = d[k + 1] = d[k + 2] = pic; }
+    return d;
+  };
+  const pt = () => [{ name: 'A', side: 'D', x: 103, y: 101, vx: 0, vy: 0, perdu: 0, origine: 'pastille' }];
+  it('un reflet gris (pic 175 sur 125, excès 50) n’est pas suivi ; une pastille claire (pic 250) l’est', () => {
+    const gris = F.etape(lecteur(imageDisque(175), null), pt(), W, H, { prior });
+    expect(gris.pts[0].origine).not.toBe('pastille');
+    const clair = F.etape(lecteur(imageDisque(250), null), pt(), W, H, { prior });
+    expect(clair.pts[0].origine).toBe('pastille');
+    expect(Math.hypot(clair.pts[0].x - 100, clair.pts[0].y - 100)).toBeLessThan(1.5);
+  });
+});
 
 describe('#272 lot 4 — voyants', () => {
   it("statut d'un point : suivi / perdu depuis N images / par défaut / pas trouvé / main", () => {

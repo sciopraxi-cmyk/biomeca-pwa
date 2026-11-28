@@ -5079,7 +5079,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v351';
+const APP_BUILD = 'v352';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -11318,7 +11318,7 @@ function startLiveDraw(vid, canvas) {
     if (autoLive) {
       // #272 lot 4 — suivi image par image (plus de simple gabarit fixe)
       try {
-        const r = _etapeSuivi((b) => _regionCanvas(ctx, b), liveMarkers, canvas.width, canvas.height, { prior: priorLive });
+        const r = _etapeSuivi((b) => _regionCanvas(ctx, b), liveMarkers, canvas.width, canvas.height, { prior: priorLive, cote: { midX: canvas.width / 2, view: TESTS[currentTestId]?.view || 'face' } });
         _reporterSuivi(liveMarkers, r.pts);
       } catch (e) { console.warn('[#272] suivi photo :', e); }
       _rafraichirListeSiBesoin(liveMarkers);
@@ -16263,6 +16263,26 @@ function _suivreImage(pts, blobs, W, opts) {
   const prior = o.prior || (() => null);
   const ordre = o.ordreVertical !== false;
   const rV = _rayonVerrou(W);
+  // #272 côtés — un capteur D ne peut prendre qu'une tache de son côté de la ligne médiane
+  // (milieu de l'image ou de la zone), un capteur G que de l'autre : en vue de face D = moitié
+  // gauche de l'image, en vue de dos D = moitié droite. Sans `cote`, comportement inchangé.
+  const cote = o.cote || null;
+  // Séparation DYNAMIQUE : un capteur ne prend pas une tache qui dépasse, en x, le capteur du côté
+  // opposé le plus proche en hauteur (position connue, perdu ≤ 3 images). La patiente peut être
+  // décalée ou croiser les jambes : une ligne fixe au milieu de l'image refuserait de bons points
+  // (constaté sur les images de marche). Sans capteur opposé connu : ligne médiane (cote.midX).
+  const bonCote = (m, b) => {
+    if (!cote || (m.side !== 'D' && m.side !== 'G')) return true;
+    const gaucheAttendu = (cote.view === 'dos') === (m.side === 'G'); // côté attendu = moitié gauche ?
+    let opp = null;
+    pts.forEach((q) => {
+      if (q.side === m.side || (q.side !== 'D' && q.side !== 'G')) return;
+      if (q.x === null || q.x === undefined || q.y === null || q.y === undefined || (q.perdu || 0) > 3) return;
+      if (!opp || Math.abs(q.y - b.y) < Math.abs(opp.y - b.y)) opp = q;
+    });
+    if (opp) return gaucheAttendu ? b.x < opp.x : b.x > opp.x;
+    return gaucheAttendu ? b.x < cote.midX : b.x >= cote.midX;
+  };
   const res = pts.map((p) => ({ ...p }));
   const verr = res.filter(_pointVerrouille);
   // Les taches sous un point verrouillé lui appartiennent.
@@ -16285,6 +16305,7 @@ function _suivreImage(pts, blobs, W, opts) {
       return;
     }
     const cand = libres
+      .filter((b) => bonCote(m, b))
       .map((b) => ({ b, d: Math.hypot(b.x - f.cx, b.y - f.cy) }))
       .filter((c) => c.d <= f.r)
       .sort((c1, c2) => c1.d - c2.d);
@@ -16308,6 +16329,37 @@ function _suivreImage(pts, blobs, W, opts) {
       if (i !== gagnant) statut[i] = 'conflit';
     });
   });
+  // #272 MLA — ordre ANATOMIQUE le long du pied : FMHp (tête du 1er métatarsien) — TN (tubérosité du
+  // naviscaire, au SOMMET de l'arche) — CAp (talon). Le sens (orteils à gauche pour un pied droit vu
+  // du côté médial, à droite pour un pied gauche) se lit sur les positions conservées des points ;
+  // il est conservé pendant le suivi. TN doit rester ENTRE les deux et plus HAUT que la corde.
+  const iF = res.findIndex((m) => m.name && m.name.startsWith('FMHp'));
+  const iT = res.findIndex((m) => m.name === 'TN' || (m.name && m.name.startsWith('TN')));
+  const iC = res.findIndex((m) => m.name && m.name.startsWith('CAp'));
+  if (iF >= 0 && iT >= 0 && iC >= 0) {
+    const pos = (i) => (statut[i] === 'ok' ? choix[i].b : res[i].x !== null && res[i].x !== undefined ? res[i] : null);
+    const pF = res[iF], pC = res[iC];
+    const sens = pF.x !== null && pC.x !== null && pF.x !== undefined && pC.x !== undefined ? Math.sign(pC.x - pF.x) : 0;
+    if (sens !== 0) {
+      const refuser = (i) => {
+        if (statut[i] === 'ok') statut[i] = 'ordre';
+      };
+      const F = pos(iF), T = pos(iT), C = pos(iC);
+      // les deux extrémités ne se croisent pas
+      if (F && C && Math.sign(C.x - F.x) !== sens) {
+        refuser(iF);
+        refuser(iC);
+      }
+      // TN entre les deux, au-dessus de la corde
+      if (F && T && Math.sign(T.x - F.x) !== sens) refuser(iT);
+      if (C && T && Math.sign(C.x - T.x) !== sens) refuser(iT);
+      if (F && C && T) {
+        const k = (T.x - F.x) / (C.x - F.x || 1);
+        const yCorde = F.y + k * (C.y - F.y);
+        if (T.y > yCorde) refuser(iT);
+      }
+    }
+  }
   // Ordre vertical par côté : une inversion refuse les points attribués en cause.
   if (ordre) {
     ['D', 'G'].forEach((side) => {
@@ -16317,13 +16369,21 @@ function _suivreImage(pts, blobs, W, opts) {
           if (m.side !== side) return;
           if (statut[i] === 'ok') seq.push({ i, y: choix[i].b.y });
           else if (statut[i] === 'verrou' && m.y !== null) seq.push({ i, y: m.y });
+          // #272 ordre — un point perdu depuis peu garde sa place dans l'ordre : sans cela un capteur
+          // pouvait prendre la pastille du voisin dont le point était momentanément perdu.
+          else if (m.x !== null && m.x !== undefined && m.y !== null && (m.perdu || 0) <= 3) seq.push({ i, y: m.y, fixe: true });
         });
         let inv = null;
         for (let k = 1; k < seq.length; k++) if (seq[k].y <= seq[k - 1].y) inv = [seq[k - 1], seq[k]];
         if (!inv) break;
+        let change = false;
         inv.forEach((e) => {
-          if (statut[e.i] === 'ok') statut[e.i] = 'ordre';
+          if (statut[e.i] === 'ok') {
+            statut[e.i] = 'ordre';
+            change = true;
+          }
         });
+        if (!change) break; // inversion entre points non attribués : rien à refuser
       }
     });
   }
@@ -16376,6 +16436,10 @@ function _detectPastillesContraste(data, W, H, opts) {
   const sizeMin = o.sizeMin !== undefined ? o.sizeMin : 6;
   const sizeMax = o.sizeMax !== undefined ? o.sizeMax : Math.max(200, Math.round(200 * ech * ech));
   const aspMax = o.aspMax !== undefined ? o.aspMax : 2.2;
+  // Rondeur (0..1) = √(λmin/λmax) des moments d'ordre 2 de la tache : 1 pour un disque, ~0,3 pour une
+  // traînée ou un reflet allongé. Une pastille est ronde ; floutée par le mouvement elle s'allonge,
+  // d'où un plancher modéré (0,45) et non un rejet strict.
+  const rondMin = o.rondMin !== undefined ? o.rondMin : 0.45;
   const N = W * H;
   const lum = new Float32Array(N);
   const sat = new Uint8Array(N);
@@ -16418,6 +16482,7 @@ function _detectPastillesContraste(data, W, H, opts) {
     pile.push(i0);
     vu[i0] = 1;
     let n = 0, sx = 0, sy = 0, sw = 0, x0 = W, x1 = -1, y0 = H, y1 = -1, ok = true, pic = 0;
+    let mx = 0, my = 0, mxx = 0, myy = 0, mxy = 0;
     while (pile.length) {
       const i = pile.pop();
       const x = i % W, y = (i - x) / W;
@@ -16426,6 +16491,7 @@ function _detectPastillesContraste(data, W, H, opts) {
       const w = exces[i];
       sx += x * w; sy += y * w; sw += w;
       if (lum[i] > pic) pic = lum[i];
+      mx += x; my += y; mxx += x * x; myy += y * y; mxy += x * y;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       if (x > 0 && masque[i - 1] && !vu[i - 1]) { vu[i - 1] = 1; pile.push(i - 1); }
       if (x < W - 1 && masque[i + 1] && !vu[i + 1]) { vu[i + 1] = 1; pile.push(i + 1); }
@@ -16436,7 +16502,12 @@ function _detectPastillesContraste(data, W, H, opts) {
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
     if (Math.max(bw, bh) > aspMax * Math.min(bw, bh)) continue;
     if (n < 0.5 * bw * bh) continue;
-    res.push({ x: sx / sw, y: sy / sw, size: n, contraste: sw / n, pic });
+    const cxx = mxx / n - (mx / n) ** 2 + 1 / 12, cyy = myy / n - (my / n) ** 2 + 1 / 12, cxy = mxy / n - (mx / n) * (my / n);
+    const tr = cxx + cyy, det = cxx * cyy - cxy * cxy;
+    const disc = Math.sqrt(Math.max(0, (tr * tr) / 4 - det));
+    const ronde = Math.sqrt(Math.max(0, tr / 2 - disc) / (tr / 2 + disc));
+    if (ronde < rondMin) continue;
+    res.push({ x: sx / sw, y: sy / sw, size: n, contraste: sw / n, pic, ronde });
   }
   return res;
 }
@@ -16534,6 +16605,11 @@ function _getMarkerPriorPositions(testId, W, H, zone) {
 // l'effacer pendant le direct.
 function _zoneVidCourante() {
   return typeof vidSnapZone !== 'undefined' ? vidSnapZone : null;
+}
+// #272 côtés — ligne médiane et vue pour _suivreImage : centre de la zone si posée, sinon de l'image.
+function _coteVid(W) {
+  const z = _zoneVidCourante();
+  return { midX: z ? z.x + z.w / 2 : W / 2, view: TESTS[currentTestId]?.view || 'face' };
 }
 function _priorVid(W, H) {
   return (m, k) => _getMarkerPriorPositions(currentTestId, W, H, _zoneVidCourante())(m, k);
@@ -16649,7 +16725,19 @@ function _suivreRegions(regions, pts, W, H, opts) {
   const sizeMax = Math.max(200, Math.round((200 * (W * H)) / (1280 * 720)));
   const blobs = [];
   regions.forEach(({ boite, region }) => {
+    // #272 mouvement — MÊME détecteur que le calage (contraste local + rondeur) : le compact
+    // (seuil haut 232) perdait les pastilles non saturées (genou) et celles dont le flou de
+    // mouvement abaisse le pic. Les taches grises (pic < 190 : reflets, textes) sont écartées,
+    // les taches trouvées par les deux détecteurs ne comptent qu'une fois.
+    const ech = Math.max(1, W / 1280);
+    const vus = [];
+    _detectPastillesContraste(region.data, region.w, region.h, { ech }).forEach((b) => {
+      if ((b.pic || 255) < 190) return;
+      vus.push(b);
+      blobs.push({ ...b, x: b.x + boite.x0, y: b.y + boite.y0 });
+    });
     _detectPastillesCompactes(region.data, region.w, region.h, { sizeMax }).forEach((b) => {
+      if (vus.some((v) => Math.hypot(v.x - b.x, v.y - b.y) <= 3)) return;
       blobs.push({ ...b, x: b.x + boite.x0, y: b.y + boite.y0 });
     });
   });
@@ -16764,7 +16852,7 @@ function _pointsDepuisImage(modele, f, avant, ecart) {
   });
 }
 // etat : { pts, idx } (points après l'image idx). Met la trace à jour sur place.
-function _rattraperImage(etat, trace, i, lire, W, H, prior, zone) {
+function _rattraperImage(etat, trace, i, lire, W, H, prior, zone, cote) {
   if (!trace || !trace.frames || i < 0 || i >= trace.frames.length) return { rempli: false, ignore: true };
   const f = trace.frames[i];
   if (f) {
@@ -16772,7 +16860,7 @@ function _rattraperImage(etat, trace, i, lire, W, H, prior, zone) {
     etat.idx = i;
     return { rempli: false };
   }
-  const r = _etapeSuivi(lire, etat.pts, W, H, { prior, zone: zone || null });
+  const r = _etapeSuivi(lire, etat.pts, W, H, { prior, zone: zone || null, cote: cote || null });
   etat.pts = r.pts;
   etat.idx = i;
   trace.frames[i] = _imageTrace(r.pts);
@@ -16817,7 +16905,7 @@ async function _suiviSequence(cfg) {
     if (boites.length) {
       const regions = [];
       for (const boite of boites) regions.push({ boite, region: await cfg.lire(i, boite) });
-      pts = _suivreRegions(regions, pts, cfg.W, cfg.H, { prior }).pts;
+      pts = _suivreRegions(regions, pts, cfg.W, cfg.H, { prior, cote: cfg.cote || null }).pts;
     }
     frames.push(_imageTrace(pts));
     if (cfg.onImage) cfg.onImage(i, pts);
@@ -16912,7 +17000,7 @@ function _demarrerDirectVid(player, vcanvas) {
       ctx.drawImage(player, 0, 0, W, H);
       if (vAutoDetect) {
         try {
-          const r = _etapeSuivi((b) => _regionCanvas(ctx, b), vidMarkers, W, H, { prior, zone: _zoneVidCourante() });
+          const r = _etapeSuivi((b) => _regionCanvas(ctx, b), vidMarkers, W, H, { prior, zone: _zoneVidCourante(), cote: _coteVid(W) });
           _reporterSuivi(vidMarkers, r.pts);
           _dirVid.analysees++;
           if (isRecording) _recEchantillons.push({ t: _instantImage(_now, meta) / 1000, pts: _imageTrace(vidMarkers) });
@@ -17012,7 +17100,7 @@ function _relireClipPourRattrapage(src, trace, W, H, pts0, prior, jeton, vus, vi
       vus.add(i);
       try {
         cx.drawImage(v, 0, 0, W, H);
-        const r = _rattraperImage(etat, trace, i, (b) => _regionCanvas(cx, b), W, H, prior, _zoneVidCourante());
+        const r = _rattraperImage(etat, trace, i, (b) => _regionCanvas(cx, b), W, H, prior, _zoneVidCourante(), _coteVid(W));
         if (r.rempli) {
           rempli++;
           if (rempli % 4 === 0) _majBoutonSuivi();
@@ -17111,7 +17199,7 @@ async function _lancerSuiviClip(pts0) {
   let r;
   try {
     r = await _suiviSequence({
-      n, W, H, prior, zone: _zoneVidCourante(),
+      n, W, H, prior, zone: _zoneVidCourante(), cote: _coteVid(W),
       pts0: (pts0 || vidMarkers).map((p) => ({ ...p })),
       annule: () => _seqSuivi.annule,
       lire: async (i, b) => {

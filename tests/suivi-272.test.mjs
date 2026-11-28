@@ -350,3 +350,327 @@ describe('#272 lot 3 — règles du noyau (taches fournies)', () => {
     expect(JSON.stringify([pts, blobs])).toBe(a);
   });
 });
+
+// ─── #272 côtés et ordre (retour réel du 28/11 : capteurs « partout ») ───
+describe('#272 côtés et ordre — un capteur reste de son côté et à sa place dans l’ordre', () => {
+  const cote = (view) => ({ midX: W / 2, view });
+  it('S1. vue de FACE : D = moitié gauche de l’image ; une tache de la moitié droite n’est jamais prise', () => {
+    const p = mk('Rotule', 'D', 318, 100); // juste à gauche de la ligne
+    const tache = [{ x: 324, y: 100 }]; // juste à droite : à portée de fenêtre
+    expect(suivre([p], tache, W).pts[0].origine).toBe('pastille'); // sans règle : prise (comportement inchangé)
+    const r = suivre([p], tache, W, { cote: cote('face') });
+    expect(r.pts[0].origine).toBe('defaut');
+    expect(r.pts[0].x).toBe(318);
+  });
+  it('S2. vue de DOS : D = moitié DROITE ; G = moitié gauche', () => {
+    const d = mk('Calca', 'D', 322, 100);
+    const g = mk('Calca', 'G', 318, 200);
+    const r = suivre(
+      [d, g],
+      [
+        { x: 316, y: 100 },
+        { x: 325, y: 200 },
+      ],
+      W,
+      { cote: cote('dos') }
+    );
+    expect(r.pts.map((p) => p.origine)).toEqual(['defaut', 'defaut']); // chacune est de l'autre côté
+    const ok = suivre(
+      [d, g],
+      [
+        { x: 326, y: 100 },
+        { x: 314, y: 200 },
+      ],
+      W,
+      { cote: cote('dos') }
+    );
+    expect(ok.pts.map((p) => p.origine)).toEqual(['pastille', 'pastille']);
+  });
+  it('S3. points sans côté (MLA) : la règle ne s’applique pas', () => {
+    const p = mk('TN', '', 318, 100);
+    expect(suivre([p], [{ x: 326, y: 100 }], W, { cote: cote('face') }).pts[0].origine).toBe(
+      'pastille'
+    );
+  });
+  it('S4. un point PERDU depuis peu garde sa place dans l’ordre : le capteur du dessus ne prend pas sa pastille', () => {
+    const haut = mk('Milieu mollet', 'D', 100, 120);
+    const milieu = { ...mk('Jonction', 'D', 100, 170), perdu: 1 }; // perdu : pas de tache attribuée
+    const bas = mk('Calca', 'D', 100, 260);
+    // une seule tache, à y = 178 : plausible pour « haut » (fenêtre) mais SOUS le point « milieu » conservé à 170
+    const r = suivre(
+      [haut, milieu, bas],
+      [
+        { x: 100, y: 150 },
+        { x: 100, y: 178 },
+        { x: 100, y: 262 },
+      ],
+      W,
+      { ordreVertical: true }
+    );
+    // « haut » (120) a deux candidates dont 150 ; « milieu » perdu garde 170 → la tache 178 ne peut aller à « haut »
+    expect(r.pts[0].y).not.toBe(178);
+  });
+  it('S5. un point perdu depuis longtemps (> 3 images) ne bloque plus l’ordre', () => {
+    const haut = mk('Mollet', 'D', 100, 120);
+    const vieux = { ...mk('Jonction', 'D', 100, 110), perdu: 6 }; // position périmée au-dessus
+    const r = suivre([haut, vieux], [{ x: 100, y: 124 }], W, { ordreVertical: true });
+    expect(r.pts[0].origine).toBe('pastille');
+  });
+});
+
+describe('#272 MLA — ordre anatomique FMHp / TN / CAp le long du pied (pied D ou G)', () => {
+  // TN proche de FMHp (écart 12 px < fenêtre de 20 px) : une tache prise « avant » FMHp reste à portée.
+  const pts = (sens, tnDx = 100, tnY = 100) => {
+    const x0 = sens > 0 ? 100 : 300;
+    return [
+      mk('FMHp', '', x0, 160),
+      mk('TN', '', x0 + sens * tnDx, tnY),
+      mk('CAp', '', x0 + sens * 200, 150),
+    ];
+  };
+  const org = (r) => r.pts.map((p) => p.origine);
+  it('M1. pied D (CAp à droite) : trois taches dans l’ordre → trois « pastille »', () => {
+    const r = suivre(
+      pts(1),
+      [
+        { x: 104, y: 162 },
+        { x: 203, y: 98 },
+        { x: 301, y: 151 },
+      ],
+      640
+    );
+    expect(org(r)).toEqual(['pastille', 'pastille', 'pastille']);
+  });
+  it('M2. pied D : TN (à 12 px de FMHp) qui prendrait une tache AVANT FMHp (côté orteils) est refusé', () => {
+    const r = suivre(
+      pts(1, 12),
+      [
+        { x: 104, y: 162 },
+        { x: 96, y: 100 },
+        { x: 301, y: 151 },
+      ],
+      640
+    );
+    expect(r.pts[1].origine).not.toBe('pastille');
+    expect(r.pts[0].origine).toBe('pastille');
+    const bon = suivre(
+      pts(1, 12),
+      [
+        { x: 104, y: 162 },
+        { x: 115, y: 100 },
+        { x: 301, y: 151 },
+      ],
+      640
+    );
+    expect(bon.pts[1].origine).toBe('pastille');
+  });
+  it('M3. pied G (sens inversé : orteils à droite) : même règle, symétrique', () => {
+    const r = suivre(
+      pts(-1, 12),
+      [
+        { x: 296, y: 162 },
+        { x: 304, y: 100 },
+        { x: 99, y: 151 },
+      ],
+      640
+    );
+    expect(r.pts[1].origine).not.toBe('pastille');
+    const bon = suivre(
+      pts(-1, 12),
+      [
+        { x: 296, y: 162 },
+        { x: 285, y: 100 },
+        { x: 99, y: 151 },
+      ],
+      640
+    );
+    expect(bon.pts[1].origine).toBe('pastille');
+  });
+  it('M4. TN sous la corde FMHp-CAp (au lieu de dessus) : refusé ; au-dessus : accepté', () => {
+    const p = pts(1, 100, 150);
+    const r = suivre(
+      p,
+      [
+        { x: 104, y: 162 },
+        { x: 203, y: 168 },
+        { x: 301, y: 151 },
+      ],
+      640
+    );
+    expect(r.pts[1].origine).not.toBe('pastille');
+    const bon = suivre(
+      p,
+      [
+        { x: 104, y: 162 },
+        { x: 203, y: 140 },
+        { x: 301, y: 151 },
+      ],
+      640
+    );
+    expect(bon.pts[1].origine).toBe('pastille');
+  });
+  it('M5. extrémités croisées (CAp avant FMHp) : les deux refusées', () => {
+    const p = [mk('FMHp', '', 100, 160), mk('TN', '', 200, 100), mk('CAp', '', 112, 150)];
+    const r = suivre(
+      p,
+      [
+        { x: 118, y: 160 },
+        { x: 200, y: 100 },
+        { x: 98, y: 151 },
+      ],
+      640
+    );
+    expect(r.pts[0].origine).not.toBe('pastille');
+    expect(r.pts[2].origine).not.toBe('pastille');
+  });
+});
+
+describe('#272 KFPPA — D/G dynamiques et ordre EIAS → Rotule → Tarse', () => {
+  const face = { midX: W / 2, view: 'face' };
+  const six = (dx = 0) => [
+    mk('EIAS D', 'D', 100 + dx, 40),
+    mk('Rotule D', 'D', 100 + dx, 160),
+    mk('Tarse D', 'D', 100 + dx, 280),
+    mk('EIAS G', 'G', 220 + dx, 40),
+    mk('Rotule G', 'G', 220 + dx, 160),
+    mk('Tarse G', 'G', 220 + dx, 280),
+  ];
+  const taches = (dx = 0, jit = 3) =>
+    [
+      [100, 40],
+      [100, 160],
+      [100, 280],
+      [220, 40],
+      [220, 160],
+      [220, 280],
+    ].map(([x, y]) => ({ x: x + dx + jit, y: y + jit }));
+  const org = (r) => r.pts.map((p) => p.origine);
+  it('K1. patient DÉCALÉ à droite (les deux jambes à droite de la médiane) : les 6 points suivis', () => {
+    const r = suivre(six(400), taches(400), W, { cote: face });
+    expect(org(r)).toEqual(Array(6).fill('pastille'));
+  });
+  it('K2. une tache de la jambe G au-delà du capteur G de même hauteur n’est pas prise par un capteur D', () => {
+    const p = six();
+    p[1] = { ...p[1], x: 214 }; // Rotule D proche de la jambe G (genoux serrés, 6 px d’écart)
+    const r = suivre(p, [{ x: 224, y: 160 }], W, { cote: face });
+    expect(r.pts[1].origine).not.toBe('pastille'); // 224 > Rotule G (220) : côté G
+  });
+  it('K3. ordre EIAS → Rotule → Tarse : la tache du genou ne peut pas aller à l’EIAS si le point Rotule est conservé dessous', () => {
+    const p = six();
+    p[1] = { ...p[1], perdu: 1 };
+    const r = suivre(
+      p,
+      [
+        { x: 100, y: 52 },
+        { x: 100, y: 168 },
+        { x: 100, y: 281 },
+      ],
+      W,
+      { cote: face }
+    );
+    expect(r.pts[0].origine).toBe('pastille');
+    expect(r.pts[0].y).toBe(52);
+    // points rapprochés (calcanéus du dos) : haut à 100, milieu PERDU conservé à 118 ; une tache à 119 est à portée du haut
+    // mais SOUS le milieu conservé : elle ne peut pas lui être attribuée (sinon l'ordre est inversé)
+    const q = [
+      mk('Haut', 'D', 100, 100),
+      { ...mk('Milieu', 'D', 100, 118), perdu: 1 },
+      mk('Bas', 'D', 100, 200),
+    ];
+    const echange = suivre(
+      q,
+      [
+        { x: 100, y: 119 },
+        { x: 100, y: 201 },
+      ],
+      W,
+      { cote: face }
+    );
+    expect(echange.pts[0].y).not.toBe(119);
+  });
+  it('K4. vue de DOS : D à droite de l’image, G à gauche, même règle dynamique', () => {
+    const dos = { midX: W / 2, view: 'dos' };
+    const p = [mk('Calca D', 'D', 420, 100), mk('Calca G', 'G', 300, 100)];
+    const bon = suivre(
+      p,
+      [
+        { x: 424, y: 102 },
+        { x: 304, y: 102 },
+      ],
+      W,
+      { cote: dos }
+    );
+    expect(org(bon)).toEqual(['pastille', 'pastille']);
+    const mauvais = suivre(p, [{ x: 296, y: 100 }], W, { cote: dos }); // tache à gauche de G : appartient à G
+    expect(mauvais.pts[0].origine).not.toBe('pastille');
+  });
+});
+
+describe('#272 règles isolées (sabotages survivants)', () => {
+  const face = { midX: W / 2, view: 'face' };
+  it('R1. un point perdu depuis peu garde sa place dans l’ordre (milieu perdu sur le côté : seul le haut peut prendre la tache)', () => {
+    const haut = mk('Haut', 'D', 100, 100);
+    const milieu = { ...mk('Milieu', 'D', 60, 118), perdu: 1 }; // hors de portée de la tache (x 40 plus loin)
+    const bas = mk('Bas', 'D', 100, 220);
+    const r = suivre(
+      [haut, milieu, bas],
+      [
+        { x: 100, y: 119 },
+        { x: 100, y: 221 },
+      ],
+      W,
+      { cote: face }
+    );
+    expect(r.pts[0].origine).not.toBe('pastille'); // 119 est sous le milieu conservé (118)
+    expect(r.pts[0].y).toBe(100);
+  });
+  it('R2. capteur opposé PERDU depuis longtemps : ignoré, on retombe sur la ligne médiane', () => {
+    const d = mk('Rotule D', 'D', 318, 100);
+    const g = { ...mk('Rotule G', 'G', 300, 100), perdu: 6 }; // position périmée, à gauche de D
+    const r = suivre([d, g], [{ x: 316, y: 100 }], W, { cote: face });
+    expect(r.pts[0].origine).toBe('pastille');
+  });
+  it('R3. le capteur opposé retenu est celui de MÊME HAUTEUR, pas le plus éloigné', () => {
+    const d = { ...mk('Rotule D', 'D', 100, 100), perdu: 1 };
+    const g1 = { ...mk('EIAS G', 'G', 104, 100), origine: 'main' }; // verrou : ne revendique pas la tache (18 px > rayon)
+    const g2 = mk('Tarse G', 'G', 300, 340);
+    const r = suivre([d, g1, g2], [{ x: 122, y: 100 }], W, { cote: face });
+    expect(r.pts[0].origine).not.toBe('pastille'); // 122 est au-delà de G à la même hauteur (104)
+  });
+  it('R4. MLA : extrémités croisées (FMHp et CAp échangés) refusées toutes les deux', () => {
+    const p = [mk('FMHp', '', 100, 160), mk('TN', '', 200, 130), mk('CAp', '', 125, 100)];
+    const r = suivre(
+      p,
+      [
+        { x: 118, y: 160 },
+        { x: 107, y: 100 },
+      ],
+      640
+    );
+    expect(r.pts[0].origine).not.toBe('pastille');
+    expect(r.pts[2].origine).not.toBe('pastille');
+  });
+  it('R5. MLA : TN qui passerait au-delà du talon est refusé, en deçà accepté', () => {
+    const p = [mk('FMHp', '', 100, 160), mk('TN', '', 295, 100), mk('CAp', '', 300, 150)];
+    const mauvais = suivre(
+      p,
+      [
+        { x: 104, y: 162 },
+        { x: 312, y: 100 },
+        { x: 301, y: 151 },
+      ],
+      640
+    );
+    expect(mauvais.pts[1].origine).not.toBe('pastille');
+    const bon = suivre(
+      p,
+      [
+        { x: 104, y: 162 },
+        { x: 290, y: 100 },
+        { x: 301, y: 151 },
+      ],
+      640
+    );
+    expect(bon.pts[1].origine).toBe('pastille');
+  });
+});

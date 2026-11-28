@@ -291,6 +291,26 @@ describe('#272 zone — détecteur par contraste et choix aligné, en direct (sa
   it('D4. grande tache claire (r = 30, > 200 px²) : ignorée', () => {
     expect(detecter([[100, 60, 30, 245]])).toHaveLength(0);
   });
+  it('D6. rondeur : une ellipse allongée en diagonale (3×8, boîte carrée, remplissage correct) est ignorée, un disque est gardé', () => {
+    const W2 = 200,
+      H2 = 120;
+    const img = scene(W2, H2, [[40, 60, 4, 250]]);
+    const c = Math.SQRT1_2;
+    for (let y = 0; y < H2; y++)
+      for (let x = 0; x < W2; x++) {
+        const dx = x - 140,
+          dy = y - 60;
+        const u = dx * c + dy * c,
+          v = -dx * c + dy * c;
+        if ((u / 8) ** 2 + (v / 3) ** 2 <= 1) {
+          const k = (y * W2 + x) * 4;
+          img.data[k] = img.data[k + 1] = img.data[k + 2] = 250;
+        }
+      }
+    const r = env._detectPastillesContraste(img.data, W2, H2, {});
+    expect(r.map((t) => Math.round(t.x))).toEqual([40]); // le disque seul ; l'ellipse (x = 140) est écartée
+    expect(r[0].ronde).toBeGreaterThan(0.9);
+  });
   it('D5. _choisirAlignes : à alignement égal, le jeu au pic le plus clair l’emporte ; jeux identiques = refus', () => {
     const b = (x, y, pic) => ({ x, y, size: 30, contraste: 80, pic });
     const vrais = [b(100, 40, 252), b(100, 200, 252), b(100, 380, 252)];
@@ -307,9 +327,9 @@ describe('#272 zone — la zone borne aussi le SUIVI', () => {
     (await import('node:fs')).readFileSync(new URL('../js/biomeca.js', import.meta.url), 'utf8'))();
   it('Z3. le suivi du direct, du rattrapage et du parcours transmet la zone (lecture du code)', async () => {
     const src = await SRC;
-    expect(src).toContain('{ prior, zone: _zoneVidCourante() }');
+    expect(src).toContain('{ prior, zone: _zoneVidCourante(), cote: _coteVid(W) }');
     expect(src).toContain('prior, zone: _zoneVidCourante(),');
-    expect(src).toContain('W, H, prior, _zoneVidCourante());');
+    expect(src).toContain('W, H, prior, _zoneVidCourante(), _coteVid(W));');
     expect(src).toContain('_boitesSuivi(pts, cfg.W, cfg.H, prior, cfg.zone || null)');
   });
   it('Z4. le gabarit du vidéo suit la zone, relue à chaque appel', async () => {

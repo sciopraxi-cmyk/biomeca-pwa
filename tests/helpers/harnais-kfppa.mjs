@@ -96,6 +96,7 @@ export const FONCTIONS = [
   '_detectPastillesContraste', // #272 zone
   '_choisirAlignes', // #272 zone
   '_zoneVidCourante', // #272 zone
+  '_coteVid', // #272 côtés
   '_zoomPourZone', // #272 zone
   '_priorVid', // #272 zone
   '_fenetreSuivi', // #272 lot 3
