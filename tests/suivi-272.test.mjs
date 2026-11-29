@@ -23,6 +23,8 @@ const { suivre, fenetre, detecter, verrouille } = new Function(
     '\n' +
     extraire(SRC, 'function _suivreImage') +
     '\n' +
+    extraire(SRC, 'function _rayonPlausible') +
+    '\n' +
     extraire(SRC, 'function _detectPastillesCompactes') +
     '\nreturn { suivre: _suivreImage, fenetre: _fenetreSuivi, detecter: _detectPastillesCompactes, verrouille: _pointVerrouille };'
 )();

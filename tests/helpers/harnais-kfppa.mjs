@@ -101,6 +101,8 @@ export const FONCTIONS = [
   '_priorVid', // #272 zone
   '_fenetreSuivi', // #272 lot 3
   '_suivreImage', // #272 lot 3
+  '_rayonPlausible', // #272 garde de plausibilité
+  '_comblerTrou', // #272 comblement
   '_premierPointAPlacer', // #272 lot 4
   '_redessinerVid', // #272 lot 4
   '_statutPoint', // #272 lot 4

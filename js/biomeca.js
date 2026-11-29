@@ -5079,7 +5079,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v352';
+const APP_BUILD = 'v353';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -16251,6 +16251,18 @@ function _fenetreSuivi(p, W, prior) {
   return { cx, cy, r, x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r };
 }
 
+// #272 garde de plausibilité — après une perte, un point qui avait une vitesse n'accepte une tache
+// que PROCHE de la position prédite : W/64 + la moitié du chemin parcouru (vitesse × images perdues
+// +1). La fenêtre qui grandit de 50 % par image laissait un reflet fixe voler l'identité d'un point
+// perdu (constaté sur le banc : images 52-54, le capteur restait collé au reflet). Sans perte, ou
+// sans vitesse connue (≥ 1 px/image), la fenêtre normale s'applique.
+function _rayonPlausible(m, W, rFenetre) {
+  const perdu = m.perdu || 0;
+  const v = Math.hypot(m.vx || 0, m.vy || 0);
+  if (perdu < 1 || v < 1) return rFenetre;
+  return Math.min(rFenetre, W / 64 + 0.5 * v * (perdu + 1));
+}
+
 // pts : points avant l'image ; blobs : taches détectées sur l'image courante.
 // Rend { pts, bilan } sans modifier les entrées. Une tache n'est attribuée
 // que si elle est la seule dans la fenêtre, ou nettement la plus proche de la
@@ -16308,6 +16320,7 @@ function _suivreImage(pts, blobs, W, opts) {
       .filter((b) => bonCote(m, b))
       .map((b) => ({ b, d: Math.hypot(b.x - f.cx, b.y - f.cy) }))
       .filter((c) => c.d <= f.r)
+      .filter((c) => c.d <= _rayonPlausible(m, W, f.r))
       .sort((c1, c2) => c1.d - c2.d);
     if (cand.length === 0) statut[i] = 'absent';
     else if (cand.length > 1 && cand[0].d > ratio * cand[1].d) statut[i] = 'ambigu';
@@ -16397,8 +16410,14 @@ function _suivreImage(pts, blobs, W, opts) {
       const n = choix[i].b;
       const avant = m.perdu || 0;
       if (m.x !== null && m.x !== undefined) {
-        m.vx = (n.x - m.x) / (avant + 1);
-        m.vy = (n.y - m.y) / (avant + 1);
+        const ivx = (n.x - m.x) / (avant + 1);
+        const ivy = (n.y - m.y) / (avant + 1);
+        // #272 vitesse LISSÉE : un pas isolé (bruit de la mesure, flou) ne fait plus dévier la
+        // fenêtre ; après un trou la vitesse est recalculée sur (perdu+1) images, sans lissage.
+        const a = o.lissage !== undefined ? o.lissage : 0.6;
+        const connue = avant === 0 && m.vx !== undefined && m.vy !== undefined;
+        m.vx = connue ? a * ivx + (1 - a) * m.vx : ivx;
+        m.vy = connue ? a * ivy + (1 - a) * m.vy : ivy;
       } else {
         m.vx = 0;
         m.vy = 0;
@@ -16776,6 +16795,22 @@ function _reporterSuivi(markers, pts) {
 function _imageTrace(pts) {
   return pts.map((m) => [m.x === undefined ? null : m.x, m.y === undefined ? null : m.y, m.perdu || 0, m.origine || null]);
 }
+// Position interpolée du point k à l'image i quand il est perdu depuis ≤ maxTrou images ENTRE deux
+// images où il est suivi (perdu = 0). Rend {x, y} ou null (trou trop long, bord de clip, image
+// non suivie dans le trou, point jamais trouvé).
+function _comblerTrou(frames, i, k, maxTrou) {
+  const ok = (j) => frames[j] && frames[j][k] && frames[j][k][0] != null && frames[j][k][1] != null;
+  if (!ok(i) || !((frames[i][k][2] || 0) > 0)) return null;
+  let j = i - 1;
+  while (j >= 0 && i - j <= maxTrou && ok(j) && (frames[j][k][2] || 0) > 0) j--;
+  let l = i + 1;
+  while (l < frames.length && l - i <= maxTrou && ok(l) && (frames[l][k][2] || 0) > 0) l++;
+  if (j < 0 || l >= frames.length || !ok(j) || !ok(l)) return null;
+  if ((frames[j][k][2] || 0) > 0 || (frames[l][k][2] || 0) > 0) return null;
+  if (l - j - 1 > maxTrou) return null;
+  const t = (i - j) / (l - j);
+  return { x: frames[j][k][0] + (frames[l][k][0] - frames[j][k][0]) * t, y: frames[j][k][1] + (frames[l][k][1] - frames[j][k][1]) * t };
+}
 // Rejoue l'image la plus proche de l'instant t ; un point verrouillé n'est pas déplacé.
 // Une image « non suivie » (null, trajectoire du direct) laisse les points où ils sont.
 function _appliquerTrace(trace, t, markers) {
@@ -16787,6 +16822,10 @@ function _appliquerTrace(trace, t, markers) {
     if (_pointVerrouille(m) || !f[k]) return;
     m.x = f[k][0];
     m.y = f[k][1];
+    // #272 comblement : un trou de ≤ 3 images entre deux positions trouvées est interpolé pour
+    // l'AFFICHAGE ; perdu et origine « defaut » restent : valeur exclue, rien n'est deviné.
+    const c = _comblerTrou(trace.frames, i, k, 3);
+    if (c) { m.x = c.x; m.y = c.y; }
     m.perdu = f[k][2];
     if (f[k][3]) m.origine = f[k][3];
     else delete m.origine;
