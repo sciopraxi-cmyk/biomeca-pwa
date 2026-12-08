@@ -1115,6 +1115,27 @@ et podopédiatrie (PR #363). Le scan n'est **jamais conservé** : le bilan enreg
   appeler `stopPropagation` (sinon la fenêtre se ferme) ; `clone` est local au bloc hôte de `viewer.js`. **Pas codés** : détection
   automatique des points, réglage en degrés, mode « 2 pieds », torsion avant/arrière-pied, contour par points.
 
+## Renonciation au délai de réflexion de 15 jours (semelles) — acquis (PR #372)
+
+- **Parcours patient** : sur un devis valide, le portail propose « Je renonce au délai de réflexion de 15 jours » : case à cocher, tracé au
+  doigt (canvas, PNG), bouton de validation. Ensuite « 📝 Renonciation au droit de réflexion signée le … » s'affiche sous la signature du
+  devis. Aucun panneau dans l'aperçu praticien (lecture seule). Elle est indépendante de la signature du devis (ordre libre).
+- **Serveur** (`supabase/migrations/renonciation-reflexion.sql`, idempotent) : table `renonciations_reflexion` (une ligne par devis
+  partagé, `document_id` UNIQUE, RLS lecture `praticien_id = auth.uid()`, aucun droit d'écriture direct), trigger `renonciations_fige`
+  (tout UPDATE refusé), fonctions `renonciation_signer` (patient du portail, devis non retiré et non expiré, `deja_signe` sinon, tracé
+  PNG borné 200 à 150000 caractères) et `renonciations_etats_patient`. IP et date sont lues côté serveur, jamais envoyées par le client.
+  Preuve : `supabase/tests/renonciation-reflexion.test.sql` (27 contrôles), `tests/renonciation-reflexion.test.mjs`.
+- **Praticien** : `_chargerRenonciations` (deux requêtes : `documents_partages` du patient, puis `renonciations_reflexion`, indexées par
+  `source_ref` = id du document de facturation) ; bloc `_htmlBlocRenonciation` dans la fenêtre du devis, l'impression, la liste (« 📝
+  renonciation signée ») ET le détail de la notification « devis signé » (`_notifChargerSignature`). **Piège** : un nouvel affichage lié
+  au devis signé doit être branché aux QUATRE endroits ; l'oubli du détail de notification n'était vu par aucun test d'extraction.
+  Les harnais qui extraient `chargerDocuments` / `_htmlDocumentEmis` doivent lister `_chargerRenonciations`, `_htmlBlocRenonciation` et
+  la variable `_renonciations`.
+- **Vérifié** sur base réelle avec patient fictif (captures portail, liste, « Voir », impression, notification). Service workers
+  `biomeca-v358`.
+- **Pas fait** : PDF et e-mail du devis ; devis manuel réservé aux semelles (le devis automatique Doctolib existe toujours).
+- **À faire avant le réel** : faire valider par un juriste la formule de renonciation et sa valeur de preuve.
+
 ## Fin de tâche : mise à jour de la documentation
 
 À **chaque fin de tâche** (ou lot de tâches), mettre à jour **CLAUDE.md** (règles et
