@@ -190,6 +190,22 @@
           </div>
           <p id="erreur-signature" class="erreur" role="alert" hidden></p>
         </div>
+        <!-- Renonciation au droit de réflexion (15 jours, semelles orthopédiques) -->
+        <div id="zone-renonciation" class="zone-signature" hidden>
+          <p id="renonciation-statut" class="signature-statut" role="status"></p>
+          <button id="btn-renonciation-ouvrir" class="bouton" type="button" hidden>📝 Renoncer au droit de réflexion de 15 jours</button>
+          <div id="renonciation-panneau" hidden>
+            <p class="doux">Pour accélérer la confection de vos semelles orthopédiques, vous pouvez renoncer à votre droit de réflexion de 15 jours. Cette renonciation est définitive.</p>
+            <p class="doux petit">« Je soussigné(e), patient(e) du praticien, déclare avoir été informé(e) de mon droit de réflexion de 15 jours avant la confection de semelles orthopédiques, et je déclare expressément y renoncer, souhaitant que la fabrication débute sans délai. »</p>
+            <label class="case-accord"><input id="renonciation-accord" type="checkbox" /> J'ai pris connaissance de mon droit de réflexion de 15 jours et j'y renonce expressément.</label>
+            <canvas id="renonciation-canvas" class="signature-canvas" width="600" height="220" aria-label="Cadre de signature de la renonciation"></canvas>
+            <div class="signature-actions">
+              <button id="btn-renonciation-effacer" class="bouton bouton-clair" type="button">Effacer</button>
+              <button id="btn-renonciation-valider" class="bouton" type="button">✅ Signer la renonciation</button>
+            </div>
+          </div>
+          <p id="erreur-renonciation" class="erreur" role="alert" hidden></p>
+        </div>
         <button id="btn-document-imprimer" class="bouton" type="button" hidden>🖨️ Imprimer / enregistrer en PDF</button>
         <button id="btn-document-retour" class="bouton bouton-clair" type="button">← Mes documents</button>
       </section>
