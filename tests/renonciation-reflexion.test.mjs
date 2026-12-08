@@ -49,6 +49,13 @@ describe('affichage côté praticien', () => {
     );
     expect(fonction('_htmlListeDocuments')).toMatch(/renonciation signée/);
   });
+  it('détail de la notification « devis signé » : affiche aussi la renonciation du même devis', () => {
+    const f = fonction('_notifChargerSignature');
+    expect(f).toMatch(/documents_partages\?select=id&patient_id=eq\./);
+    expect(f).toMatch(/source_ref=eq\./);
+    expect(f).toMatch(/renonciations_reflexion\?select=/);
+    expect(f).toMatch(/_htmlBlocRenonciation\(rl\[0\]\)/);
+  });
   it('seuls les devis portent la renonciation (jamais les factures)', () => {
     expect(fonction('_htmlPageImpressionDocument')).toMatch(/d\.type === 'devis' \?/);
   });

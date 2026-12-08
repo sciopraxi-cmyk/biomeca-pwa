@@ -5079,7 +5079,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v357';
+const APP_BUILD = 'v358';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -35734,6 +35734,16 @@ async function _notifChargerSignature(notifId, e) {
     const rs = await _docRequete('devis_signatures?select=document_id,numero,signe_at,ip,empreinte,trace,mineur,code_verifie&patient_id=eq.' + encodeURIComponent(p._cloudId) + '&numero=eq.' + encodeURIComponent(numero));
     const sl = await rs.json();
     html = Array.isArray(sl) && sl[0] ? _htmlBlocSignature(sl[0]) : '<div style="font-size:13px;color:var(--mut);margin-top:8px;">Signature introuvable.</div>';
+    // Renonciation au délai de réflexion du même devis (silencieuse si absente ou si le SQL n'est pas collé).
+    try {
+      const rp = await _docRequete('documents_partages?select=id&patient_id=eq.' + encodeURIComponent(p._cloudId) + '&type=eq.devis&source_ref=eq.' + encodeURIComponent(e.documentId));
+      const pl = await rp.json();
+      if (Array.isArray(pl) && pl[0]) {
+        const rr = await _docRequete('renonciations_reflexion?select=document_id,signe_at,ip,trace&document_id=eq.' + encodeURIComponent(pl[0].id));
+        const rl = await rr.json();
+        if (Array.isArray(rl) && rl[0]) html += _htmlBlocRenonciation(rl[0]);
+      }
+    } catch (_e2) { /* la signature du devis reste affichée */ }
   } catch (_err) {
     html = '<div style="font-size:13px;color:var(--red);margin-top:8px;">Preuve indisponible (hors connexion ?). Rien n\u2019a été modifié.</div>';
   }
