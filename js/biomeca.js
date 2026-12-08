@@ -5079,7 +5079,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v340';
+const APP_BUILD = 'v357';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -34219,6 +34219,7 @@ function _praticienDuDocument(etat) {
 }
 // Signatures des devis du patient (preuve lue par le praticien propriétaire seulement), rangées par numéro de devis.
 let _docSignatures = {};
+let _renonciations = {}; // Renonciations au droit de réflexion, par document_id (documents_partages).
 async function _chargerSignaturesDevis(patient) {
   _docSignatures = {};
   if (!patient || !patient._cloudId) return;
@@ -34227,6 +34228,29 @@ async function _chargerSignaturesDevis(patient) {
     const l = await res.json();
     for (const x of Array.isArray(l) ? l : []) _docSignatures[x.numero] = x;
   } catch (_e) { /* SQL pas encore collé ou hors connexion : aucune signature affichée, rien n'est bloqué */ }
+}
+async function _chargerRenonciations(patient) {
+  _renonciations = {};
+  if (!patient || !patient._cloudId) return;
+  try {
+    // 1. Documents partagés (devis) de ce patient
+    const dpRes = await _docRequete('documents_partages?select=id,source_ref&patient_id=eq.' + encodeURIComponent(patient._cloudId) + '&type=eq.devis&retire=eq.false');
+    const dp = await dpRes.json();
+    const dpList = Array.isArray(dp) ? dp : [];
+    if (!dpList.length) return;
+    // 2. Renonciations pour ces documents
+    const ids = dpList.map((x) => x.id);
+    const renRes = await _docRequete('renonciations_reflexion?select=document_id,signe_at,ip,trace&document_id=in.(' + ids.join(',') + ')');
+    const renRaw = await renRes.json();
+    const renList = Array.isArray(renRaw) ? renRaw : [];
+    // 3. Index par source_ref (= documents_facturation.id)
+    const idToSource = {};
+    for (const x of dpList) idToSource[x.id] = x.source_ref;
+    for (const r of renList) {
+      const src = idToSource[r.document_id];
+      if (src) _renonciations[src] = r;
+    }
+  } catch (_e) { /* SQL pas encore collé ou hors connexion */ }
 }
 // Bloc « Signé électroniquement » (fenêtre du devis ET impression) : date, IP prise par le serveur, empreinte, tracé.
 function _htmlBlocSignature(sig) {
@@ -34238,11 +34262,21 @@ function _htmlBlocSignature(sig) {
     '<div style="color:var(--mut);margin-top:4px;">Adresse IP : ' + _escHtml(sig.ip) + (sig.code_verifie ? ' · code de confirmation vérifié (personne mineure)' : '') +
     '<br>Empreinte SHA-256 du devis : <span style="word-break:break-all;font-family:monospace;">' + _escHtml(sig.empreinte) + '</span></div>' + trace + '</div>';
 }
+// Bloc « Renonciation au droit de réflexion » (fenêtre du devis ET impression).
+function _htmlBlocRenonciation(ren) {
+  if (!ren) return '';
+  const trace = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(ren.trace || '')
+    ? '<img alt="Signature du patient" src="' + ren.trace + '" style="display:block;max-width:300px;max-height:110px;border:1px solid var(--bord);background:#fff;margin-top:6px;"/>' : '';
+  return '<div style="margin-top:12px;border:1px solid var(--blue,#175FA8);border-radius:8px;padding:10px 12px;font-size:12px;">' +
+    '<b style="color:var(--blue,#175FA8);">📝 Renonciation au droit de réflexion de 15 jours signée le ' + _escHtml(_notifDateHeure(ren.signe_at)) + '</b>' +
+    '<div style="color:var(--mut);margin-top:4px;">Adresse IP : ' + _escHtml(ren.ip) +
+    '<br>Le patient déclare avoir été informé de son droit de réflexion de 15 jours et y renonce expressément pour la confection des semelles orthopédiques.</div>' + trace + '</div>';
+}
 async function chargerDocuments(patient) {
   const res = await _docRequete('documents_facturation?select=*&order=created_at.desc&patient_ref=eq.' +
     encodeURIComponent(String(patient?.id ?? '')));
   _docListe = await res.json();
-  await _chargerSignaturesDevis(patient);
+  await Promise.all([_chargerSignaturesDevis(patient), _chargerRenonciations(patient)]);
   return _docListe;
 }
 function ouvrirDocumentsPatient(idx) {
@@ -34605,6 +34639,7 @@ function _htmlDocumentEmis(d) {
   } else {
     h += _docSignatures[d.numero] ? _htmlBlocSignature(_docSignatures[d.numero])
       : '<div style="margin-top:12px;font-size:12px;color:var(--mut);">Pas encore signé par le patient.</div>';
+    h += _renonciations[d.id] ? _htmlBlocRenonciation(_renonciations[d.id]) : '';
     h += '<div style="margin-top:12px;"><button class="btn btn-blue" style="' + _CSS_BTN + '" onclick="creerFactureDepuisDevis(\'' + _escHtml(d.id) + '\')">🧾 Créer la facture depuis ce devis</button></div>';
   }
   return h + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">' +
@@ -34642,7 +34677,7 @@ function _htmlPageImpressionDocument(d) {
     'html,body{background:#fff;color:#111827;margin:0;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}' +
     '.card{border:none;background:#fff;padding:0!important;max-width:182mm;margin:0 auto}' +
     'table{border-collapse:collapse;width:100%}tr{page-break-inside:avoid}' +
-    '</style></head><body>' + _htmlCorpsDocument(d, false) + (d.type === 'devis' ? _htmlBlocSignature(_docSignatures[d.numero]) : '') + '</div></body></html>';
+    '</style></head><body>' + _htmlCorpsDocument(d, false) + (d.type === 'devis' ? _htmlBlocSignature(_docSignatures[d.numero]) + (_renonciations[d.id] ? _htmlBlocRenonciation(_renonciations[d.id]) : '') : '') + '</div></body></html>';
 }
 function imprimerDocument(id) {
   const d = _docListe.find((x) => x.id === id && x.statut === 'emis');
@@ -34717,7 +34752,8 @@ function _htmlListeDocuments() {
     return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--bord);">' +
       '<div style="font-size:13px;"><b>' + (d.type === 'devis' ? 'Devis' : 'Facture') + ' ' + _escHtml(d.numero || '(brouillon)') + '</b>' +
         '<span style="color:var(--mut);"> · ' + _escHtml(_dateFr(d.date_document || d.created_at)) + regl + '</span>' +
-        (d.type === 'devis' && d.statut === 'emis' && _docSignatures[d.numero] ? '<span style="color:var(--green,#15803d);font-weight:700;"> · ✍️ signé le ' + _escHtml(_dateFr(_docSignatures[d.numero].signe_at)) + '</span>' : '') + '</div>' +
+        (d.type === 'devis' && d.statut === 'emis' && _docSignatures[d.numero] ? '<span style="color:var(--green,#15803d);font-weight:700;"> · ✍️ signé le ' + _escHtml(_dateFr(_docSignatures[d.numero].signe_at)) + '</span>' : '') +
+        (_renonciations[d.id] ? '<span style="color:var(--blue,#175FA8);font-weight:700;"> · 📝 renonciation signée</span>' : '') + '</div>' +
       '<div style="white-space:nowrap;"><b>' + _eur(_netDocument(d)) + '</b>' + (d.tiers_payant ? ' <span style="font-size:11px;color:var(--mut);">(tiers payant)</span>' : '') + ' ' +
         '<button class="btn" style="font-size:11px;padding:3px 8px;" onclick="ouvrirDocument(\'' + _escHtml(d.id) + '\')">' + (d.statut === 'emis' ? 'Voir' : 'Modifier') + '</button></div></div>';
   }).join('');

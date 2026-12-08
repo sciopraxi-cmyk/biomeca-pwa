@@ -368,6 +368,7 @@ async function deconnecter() {
 // ─── Documents partagés (lecture seule) ───
 let documents = [];
 let etatsDevis = {}; // état de signature des devis, par id de document (devis_etats_patient)
+let renonciationsEtats = {}; // état des renonciations au droit de réflexion, par document_id
 let documentOuvertId = null;
 
 /** Valeur aléatoire à usage unique (aucune donnée personnelle). */
@@ -423,8 +424,9 @@ async function majPastilleDocuments() {
     documents = l;
     afficherPastille();
   }
-  const e = await chargerEtatsDevis();
+  const [e, re] = await Promise.all([chargerEtatsDevis(), chargerEtatsRenonciations()]);
   if (e) etatsDevis = e;
+  if (re) renonciationsEtats = re;
 }
 
 function ligneDocument(d) {
@@ -481,8 +483,9 @@ async function ouvrirDocuments() {
   afficherErreur('erreur-documents', '');
   montrer('documents');
   const l = await chargerDocuments();
-  const e = await chargerEtatsDevis();
+  const [e, re] = await Promise.all([chargerEtatsDevis(), chargerEtatsRenonciations()]);
   if (e) etatsDevis = e;
+  if (re) renonciationsEtats = re;
   if (l) documents = l;
   else if (!documents.length) {
     afficherErreur(
@@ -575,6 +578,24 @@ async function chargerEtatsDevis() {
   return Array.isArray(l) ? indexerEtatsDevis(l) : null;
 }
 
+async function chargerEtatsRenonciations() {
+  if (APERCU) return null;
+  const r = await appelAuth('/rest/v1/rpc/renonciations_etats_patient', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  if (!r || !r.ok) return null;
+  try {
+    const l = await r.json();
+    const map = {};
+    for (const x of Array.isArray(l) ? l : []) map[x.document_id] = x;
+    return map;
+  } catch {
+    return null;
+  }
+}
+
 function effacerTrace() {
   const c = $('signature-canvas');
   const ctx = c.getContext('2d');
@@ -609,6 +630,7 @@ function fermerSignature() {
   $('signature-accord').checked = false;
   afficherErreur('erreur-signature', '');
   effacerTrace();
+  fermerRenonciation();
 }
 
 function majStatutSignature() {
@@ -626,14 +648,16 @@ function majStatutSignature() {
 
 async function preparerSignature(d) {
   if (APERCU || d.type !== 'devis') return;
-  const e = await chargerEtatsDevis();
+  const [e, re] = await Promise.all([chargerEtatsDevis(), chargerEtatsRenonciations()]);
   if (e) etatsDevis = e;
-  if (documentOuvertId !== d.id) return; // le patient a quitté ce document pendant le chargement
+  if (re) renonciationsEtats = re;
+  if (documentOuvertId !== d.id) return;
   const etat = etatsDevis[d.id];
   if (!statutDevis(d, etat)) return;
   signatureCourante = { doc: d, etat };
   $('zone-signature').hidden = false;
   majStatutSignature();
+  preparerRenonciation(d);
 }
 
 function ouvrirPanneauSignature() {
@@ -765,6 +789,184 @@ async function signerDevis() {
   });
   effacerTrace();
 })();
+
+// ─── Renonciation au droit de réflexion (15 jours, semelles) ───
+let renonciationCourante = null; // { doc }
+let renonciationTraceSegments = [];
+let renonciationTraceDernier = null;
+
+function fermerRenonciation() {
+  renonciationCourante = null;
+  renonciationTraceSegments = [];
+  renonciationTraceDernier = null;
+  $('zone-renonciation').hidden = true;
+  $('renonciation-statut').hidden = false;
+  $('renonciation-panneau').hidden = true;
+  $('btn-renonciation-ouvrir').hidden = true;
+  $('renonciation-accord').checked = false;
+  afficherErreur('erreur-renonciation', '');
+  const c = $('renonciation-canvas');
+  if (c) {
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#0b1e3d';
+  }
+}
+
+function preparerRenonciation(d) {
+  if (APERCU || d.type !== 'devis') return;
+  if (renonciationsEtats[d.id]) {
+    // Déjà signée
+    $('zone-renonciation').hidden = false;
+    $('renonciation-statut').textContent =
+      '📝 Renonciation au droit de réflexion signée le ' +
+      dateHeureFr(renonciationsEtats[d.id].signe_at) +
+      '.';
+    $('btn-renonciation-ouvrir').hidden = true;
+    $('renonciation-panneau').hidden = true;
+    return;
+  }
+  // Pas encore signée
+  renonciationCourante = { doc: d };
+  $('zone-renonciation').hidden = false;
+  $('btn-renonciation-ouvrir').hidden = false;
+  $('renonciation-statut').textContent =
+    'Droit de réflexion de 15 jours pour la confection de semelles orthopédiques. Vous pouvez y renoncer pour accélérer la fabrication.';
+  $('renonciation-panneau').hidden = true;
+}
+
+function ouvrirPanneauRenonciation() {
+  if (!renonciationCourante) return;
+  afficherErreur('erreur-renonciation', '');
+  const c = $('renonciation-canvas');
+  if (c) {
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#0b1e3d';
+  }
+  renonciationTraceSegments = [];
+  renonciationTraceDernier = null;
+  $('renonciation-panneau').hidden = false;
+  $('renonciation-statut').hidden = true;
+  $('btn-renonciation-ouvrir').hidden = true;
+}
+
+function pointTraceRenonciation(ev) {
+  const c = $('renonciation-canvas');
+  const r = c.getBoundingClientRect();
+  return [
+    ((ev.clientX - r.left) * c.width) / r.width,
+    ((ev.clientY - r.top) * c.height) / r.height,
+  ];
+}
+
+async function renoncerReflexion() {
+  if (!renonciationCourante) return;
+  afficherErreur('erreur-renonciation', '');
+  if (!$('renonciation-accord').checked)
+    return afficherErreur(
+      'erreur-renonciation',
+      'Cochez la case pour confirmer que vous renoncez à votre droit de réflexion.'
+    );
+  if (!traceSuffisant(longueurTrace(renonciationTraceSegments)))
+    return afficherErreur(
+      'erreur-renonciation',
+      'Dessinez votre signature dans le cadre avec le doigt.'
+    );
+  const corps = {
+    p_document: renonciationCourante.doc.id,
+    p_trace: $('renonciation-canvas').toDataURL('image/png'),
+  };
+  const b = $('btn-renonciation-valider');
+  b.disabled = true;
+  const r = await appelAuth('/rest/v1/rpc/renonciation_signer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(corps),
+  });
+  b.disabled = false;
+  if (!r || !r.ok) {
+    let msg = "Impossible d'enregistrer la renonciation. Réessayez.";
+    try {
+      const j = await r.json();
+      if (j && j.message) msg = j.message;
+    } catch {
+      /* pas de corps JSON */
+    }
+    return afficherErreur('erreur-renonciation', msg);
+  }
+  renonciationsEtats[renonciationCourante.doc.id] = { signe_at: new Date().toISOString() };
+  renonciationCourante = null;
+  $('renonciation-panneau').hidden = true;
+  $('btn-renonciation-ouvrir').hidden = true;
+  $('renonciation-statut').hidden = false;
+  $('renonciation-statut').textContent = '📝 Renonciation au droit de réflexion signée.';
+}
+
+// Initialiser le canvas et les boutons de renonciation
+document.addEventListener('DOMContentLoaded', () => {
+  const c = $('renonciation-canvas');
+  if (!c) return;
+  let dessin = false;
+  c.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault();
+    c.setPointerCapture(ev.pointerId);
+    dessin = true;
+    renonciationTraceDernier = pointTraceRenonciation(ev);
+    const ctx = c.getContext('2d');
+    ctx.beginPath();
+    ctx.arc(renonciationTraceDernier[0], renonciationTraceDernier[1], 1.5, 0, 2 * Math.PI);
+    ctx.fillStyle = '#0b1e3d';
+    ctx.fill();
+  });
+  c.addEventListener('pointermove', (ev) => {
+    if (!dessin) return;
+    ev.preventDefault();
+    const p = pointTraceRenonciation(ev);
+    const ctx = c.getContext('2d');
+    ctx.beginPath();
+    ctx.moveTo(renonciationTraceDernier[0], renonciationTraceDernier[1]);
+    ctx.lineTo(p[0], p[1]);
+    ctx.stroke();
+    renonciationTraceSegments.push([
+      renonciationTraceDernier[0],
+      renonciationTraceDernier[1],
+      p[0],
+      p[1],
+    ]);
+    renonciationTraceDernier = p;
+  });
+  const fin = () => {
+    dessin = false;
+  };
+  c.addEventListener('pointerup', fin);
+  c.addEventListener('pointercancel', fin);
+  c.addEventListener('pointerleave', fin);
+  // Boutons
+  $('btn-renonciation-ouvrir')?.addEventListener('click', ouvrirPanneauRenonciation);
+  $('btn-renonciation-effacer')?.addEventListener('click', () => {
+    const canvas = $('renonciation-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#0b1e3d';
+    renonciationTraceSegments = [];
+    renonciationTraceDernier = null;
+  });
+  $('btn-renonciation-valider')?.addEventListener('click', renoncerReflexion);
+});
 
 // ─── Mes exercices : programme du patient (lot e3b-2a, lecture seule) ───
 let programme = null; // { contenu, publie_at } ou null
