@@ -133,7 +133,6 @@ describe("validation d'un acte", () => {
         note: null,
         acte_reference: null,
         regime_defaut: null,
-        sync_doctolib: false,
       },
     });
   });
@@ -599,7 +598,7 @@ describe('catégories, acte de référence, prise en charge (lot C1)', () => {
     expect(champs['acte-franchise'].checked).toBe(false);
     expect(champs['acte-regime'].value).toBe('standard');
   });
-  it('enregistrement : référence, prise en charge et Doctolib envoyés ; valeur inconnue refusée', async () => {
+  it('enregistrement : référence et prise en charge envoyées (plus de devis automatique : sync_doctolib jamais envoyé) ; valeur inconnue refusée', async () => {
     const champs = {
       'acte-libelle': champ('Séance cabinet'),
       'acte-montant': champ('35'),
@@ -608,16 +607,16 @@ describe('catégories, acte de référence, prise en charge (lot C1)', () => {
       'acte-note': champ(''),
       'acte-reference': champ('POD-1'),
       'acte-regime': champ('c2s'),
-      'acte-sync-doctolib': { checked: true },
+      'acte-sync-doctolib': { checked: true }, // case retirée : ignorée même si un vieux DOM la contenait
     };
     const e = monter({ champs });
     await e.f.enregistrerActe();
     expect(e.appels.find((a) => a.methode === 'POST').corps).toMatchObject({
       acte_reference: 'POD-1',
       regime_defaut: 'c2s',
-      sync_doctolib: true,
       perso: true,
     });
+    expect(e.appels.find((a) => a.methode === 'POST').corps).not.toHaveProperty('sync_doctolib');
     expect(
       e.f._validerActe({ libelle: 'A', montant: '1', regime: 'pirate' }).acte.regime_defaut
     ).toBeNull();
