@@ -3430,7 +3430,8 @@ function checkAccessStatus() {
     _hideAccessOverlay();
     // Si l'essai est actif (trial_start ≤ 14j), on affiche le countdown — UX
     // existante préservée (l'utilisateur sait combien il lui reste).
-    if (meta.trial_start) {
+    // Un abonné qui a payé (formule active) n'est plus en essai : pas de compte à rebours.
+    if (meta.trial_start && !(userData && userData.formule)) {
       const elapsedDays = (Date.now() - new Date(meta.trial_start).getTime()) / 86400000;
       const remaining = 14 - Math.floor(elapsedDays);
       if (remaining > 0 && remaining <= 14) {
@@ -5079,7 +5080,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v361';
+const APP_BUILD = 'v364';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -37119,7 +37120,9 @@ async function loadAbonnementInfo() {
     var resilierMsg = document.getElementById('mc-resilier-msg');
 
     if(userRecord.formule) {
-      if(formuleEl) formuleEl.textContent = userRecord.formule;
+      // Formule payée : nom en clair, et plus le texte « Accès complet temporaire » de l'essai.
+      if(formuleEl) formuleEl.textContent = _libelleFormuleAbonne(userRecord.formule, userRecord.engagement);
+      if(descEl) descEl.textContent = '';
     } else {
       if(formuleEl) formuleEl.textContent = 'Aucune formule active';
     }
@@ -37161,6 +37164,16 @@ async function loadAbonnementInfo() {
     var _licCatch = document.getElementById('mc-licence-status');
     if(_licCatch) _licCatch.innerHTML = '<span style="color:var(--red);">⚠️ Impossible de lire votre abonnement pour le moment. Contactez le support si cela persiste.</span>';
   }
+}
+
+// Libellé en clair d'une formule payée : « formule_3 » + engagement « sans » -> « Duo (sans engagement) ».
+function _libelleFormuleAbonne(formule, engagement) {
+  const m = /^formule_([1-5])$/.exec(String(formule || ''));
+  if (!m) return String(formule || '');
+  const nom = MS_PLAN_NAMES[parseInt(m[1], 10) - 1];
+  if (engagement === 'sans') return nom + ' (sans engagement)';
+  if (engagement === '1_an') return nom + ' (engagement 12 mois)';
+  return nom;
 }
 
 function gererAbonnement() {
