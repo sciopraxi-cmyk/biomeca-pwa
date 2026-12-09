@@ -129,3 +129,56 @@ describe('pas de devis automatique', () => {
     expect(fonction('_rdvOrganiser')).not.toMatch(/devis/i);
   });
 });
+
+describe('devis émis : PDF et e-mail', () => {
+  const D = {
+    id: 'd1',
+    type: 'devis',
+    statut: 'emis',
+    numero: 'D-2026-0001',
+    patient: { nom: 'Éléonore Dupont-Fictif' },
+    emetteur: {
+      nom: 'Dr Fictif',
+      titre: 'Podologue',
+      cabinet: 'Cabinet Fictif',
+      tel: '0102030405',
+      email: 'dr@exemple.invalid',
+    },
+  };
+  const g = new Function(
+    [
+      fonction('_nomFichierDocument'),
+      fonction('_urlMailDevis'),
+      'return { _nomFichierDocument, _urlMailDevis };',
+    ].join('\n')
+  )();
+  it('nom de fichier PDF : type, numéro, nom sans accent ni espace', () => {
+    expect(g._nomFichierDocument(D)).toBe('Devis-D-2026-0001-Eleonore-Dupont-Fictif');
+    expect(g._nomFichierDocument({ ...D, type: 'facture', numero: 'F-2026-0002' })).toMatch(
+      /^Facture-F-2026-0002-/
+    );
+  });
+  it('mailto : adresse du patient, numéro dans l\u2019objet, rappel du portail, signature', () => {
+    const u = g._urlMailDevis(D, { email: 'patient@exemple.invalid', prenom: 'Léa' });
+    expect(u.startsWith('mailto:patient%40exemple.invalid?subject=')).toBe(true);
+    const corps = decodeURIComponent(u.split('&body=')[1]);
+    expect(decodeURIComponent(u.split('subject=')[1].split('&')[0])).toBe(
+      'Votre devis n° D-2026-0001'
+    );
+    expect(corps).toMatch(/Bonjour Léa/);
+    expect(corps).toMatch(/Mes documents/);
+    expect(corps).toMatch(/Dr Fictif — Podologue\nCabinet Fictif/);
+  });
+  it('patient sans e-mail : pas de lien', () => {
+    expect(g._urlMailDevis(D, { email: '  ' })).toBeNull();
+    expect(g._urlMailDevis(D, null)).toBeNull();
+  });
+  it('boutons : PDF sur devis et facture, e-mail seulement sur le devis ; titre de la page PDF = nom du fichier', () => {
+    const h = fonction('_htmlDocumentEmis');
+    expect(h).toMatch(/imprimerDocument\(.*, true\)/);
+    expect(h).toMatch(/d\.type === 'devis' \? '<button[^]*envoyerDevisMail/);
+    expect(fonction('_htmlPageImpressionDocument')).toMatch(/pdf \? _nomFichierDocument\(d\)/);
+    expect(SRC).toMatch(/function imprimerDocument\(id, pdf\) \{/);
+    expect(fonction('imprimerDocument')).toMatch(/_htmlPageImpressionDocument\(d, pdf === true\)/);
+  });
+});

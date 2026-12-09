@@ -5079,7 +5079,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v359';
+const APP_BUILD = 'v360';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -34592,6 +34592,8 @@ function _htmlDocumentEmis(d) {
   }
   return h + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">' +
     '<button class="btn" style="' + _CSS_BTN + '" onclick="imprimerDocument(\'' + _escHtml(d.id) + '\')">🖨 Imprimer</button>' +
+    '<button class="btn" style="' + _CSS_BTN + '" onclick="imprimerDocument(\'' + _escHtml(d.id) + '\', true)" title="Ouvre la fenêtre d\u2019impression : choisissez « Enregistrer au format PDF » comme destination">📄 PDF</button>' +
+    (d.type === 'devis' ? '<button class="btn" style="' + _CSS_BTN + '" onclick="envoyerDevisMail(\'' + _escHtml(d.id) + '\')" title="Ouvre votre messagerie avec le message prérempli">✉️ Envoyer par mail</button>' : '') +
     '<button class="btn" style="' + _CSS_BTN + '" onclick="fermerDocument()">← Retour à la liste</button></div></div>';
 }
 // Aperçu du brouillon : ce que le patient recevra, avec ce qui manque encore pour émettre.
@@ -34617,8 +34619,13 @@ function fermerApercuDocument() { _docApercu = false; renderDocumentsPage(); }
 // Page d'impression d'un document ÉMIS : le MÊME corps que l'écran, sur fond blanc, avec ses
 // propres couleurs (l'iframe d'impression n'hérite pas des variables du thème). Le titre sert
 // de nom de fichier lors d'un « Enregistrer en PDF ».
-function _htmlPageImpressionDocument(d) {
-  const titre = (d.type === 'devis' ? 'Devis ' : 'Facture ') + (d.numero || '');
+// Nom proposé par le navigateur à « Enregistrer au format PDF » : titre de la page imprimée.
+function _nomFichierDocument(d) {
+  const nom = String(d?.patient?.nom ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return (d?.type === 'devis' ? 'Devis-' : 'Facture-') + String(d?.numero ?? '').replace(/[^A-Za-z0-9-]/g, '') + (nom ? '-' + nom : '');
+}
+function _htmlPageImpressionDocument(d, pdf) {
+  const titre = pdf ? _nomFichierDocument(d) : (d.type === 'devis' ? 'Devis ' : 'Facture ') + (d.numero || '');
   return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>' + _escHtml(titre) + '</title><style>' +
     ':root{--bord:#d1d5db;--mut:#4b5563;--txt:#111827;--dim:#6b7280;--red:#b91c1c;--green:#15803d;--blue:#175FA8}' +
     '@page{size:A4;margin:14mm}' +
@@ -34627,7 +34634,7 @@ function _htmlPageImpressionDocument(d) {
     'table{border-collapse:collapse;width:100%}tr{page-break-inside:avoid}' +
     '</style></head><body>' + _htmlCorpsDocument(d, false) + (d.type === 'devis' ? _htmlBlocSignature(_docSignatures[d.numero]) + (_renonciations[d.id] ? _htmlBlocRenonciation(_renonciations[d.id]) : '') : '') + '</div></body></html>';
 }
-function imprimerDocument(id) {
+function imprimerDocument(id, pdf) {
   const d = _docListe.find((x) => x.id === id && x.statut === 'emis');
   if (!d) return;
   // Aucune garde d'abonnement : un document émis se récupère et s'imprime toujours.
@@ -34638,11 +34645,29 @@ function imprimerDocument(id) {
   iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:none;';
   document.body.appendChild(iframe);
   const idoc = iframe.contentDocument || iframe.contentWindow.document;
-  idoc.open(); idoc.write(_htmlPageImpressionDocument(d)); idoc.close();
+  idoc.open(); idoc.write(_htmlPageImpressionDocument(d, pdf === true)); idoc.close();
   setTimeout(function() {
     try { iframe.contentWindow.focus(); iframe.contentWindow.print(); }
     catch (_e) { alert('Impression impossible. Réessayez ou utilisez Cmd/Ctrl+P.'); }
   }, 300);
+}
+// E-mail du devis : ouvre le client de messagerie du praticien (mailto), sans pièce jointe — le patient lit et
+// signe le devis dans « Mes documents » de son espace. Rien n'est envoyé par Verticy.
+function _urlMailDevis(d, p) {
+  const mail = String(p?.email ?? '').trim();
+  if (!mail) return null;
+  const e = d?.emetteur || {};
+  const sig = [[e.nom, e.titre].filter(Boolean).join(' — '), e.cabinet, e.adresse, e.tel ? 'Tél : ' + e.tel : '', e.email].filter(Boolean).join('\n');
+  const corps = 'Bonjour' + (p.prenom ? ' ' + p.prenom : '') + ',\n\nVotre devis n° ' + (d.numero || '') + ' est disponible dans « Mes documents » de votre espace patient : vous pouvez le lire et le signer en ligne.\n\nN\u2019hésitez pas à me contacter pour toute question.\n\nCordialement,' + (sig ? '\n' + sig : '');
+  return 'mailto:' + encodeURIComponent(mail) + '?subject=' + encodeURIComponent('Votre devis n° ' + (d.numero || '')) + '&body=' + encodeURIComponent(corps);
+}
+function envoyerDevisMail(id) {
+  const d = _docListe.find((x) => x.id === id && x.statut === 'emis' && x.type === 'devis');
+  if (!d) return;
+  const url = _urlMailDevis(d, currentPatient);
+  if (!url) { alert('Aucune adresse e-mail n\u2019est renseignée pour ce patient. Ajoutez-la dans la fiche patient (Modifier), puis réessayez.'); return; }
+  const a = document.createElement('a');
+  a.href = url; a.click();
 }
 // Compte « bloqué » (essai expiré sans paiement) : il ne voit plus l'application, mais ses
 // documents DÉJÀ ÉMIS restent récupérables et imprimables. Liste de tous les documents émis
