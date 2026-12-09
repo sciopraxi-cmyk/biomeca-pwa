@@ -1158,6 +1158,22 @@ et podopédiatrie (PR #363). Le scan n'est **jamais conservé** : le bilan enreg
 - **Vérifié** : trois bilans en navigateur avec patient fictif, CI verte. Service workers `biomeca-v360`.
 - **À faire avant le réel** : validation juridique de la formule de renonciation (délai de 15 jours) et du devis.
 
+## Onglet Comptabilité — acquis (PR #376)
+
+- **Onglet « 🧾 Comptabilité »** (page `pg-comptabilite`, barre du haut, pour tous les praticiens) : chiffre d'affaires des factures
+  ÉMISES, en lecture seule, sans SQL. Granularités jour / semaine / mois / année, comparaison à la période précédente, répartition par
+  catégorie (bilan / bilan + semelles / semelles / pédicurie / autres) et par acte, mois forts, graphiques en SVG maison.
+- **Règles de calcul** : CA daté à la date de facture (`date_document`) ; part Sécu incluse avec détail patient / Sécu ; catégories
+  déduites du code et du titre de l'acte, réglage modifiable (`praticiens[0].comptaCategories`, via `savePraticiens`). La ventilation par
+  ligne (`_comptaVentiler`) doit TOUJOURS sommer à `total_cents` (aux plus grands restes). Pas de TVA.
+- **Exports** : CSV des factures émises et acquittées (séparateur `;`, virgule décimale, BOM, cellule débutant par `= + - @` préfixée
+  d'une apostrophe) ; impression groupée = UN document imprimable par période, une facture par page (`_htmlPageImpressionLot`).
+- **Pas fait** : pas de ZIP de PDF (le PDF est l'impression navigateur ; un PDF par facture exigerait une bibliothèque, non ajoutée sans
+  accord) ; **avoirs absents de la base** (aucun avoir n'est déduit du CA) ; pas de TVA.
+- **Pièges** : charger les factures par pages de 1000 (`limit`/`offset`, plafond PostgREST) ; un nouvel onglet clair s'ajoute à
+  `PAGES_CLAIRES` de `tests/palette-bilans.test.mjs` ; fonctions `_compta*` testées par extraction (`tests/comptabilite.test.mjs`).
+- **Vérifié** : CI verte, suite complète 2378 tests. Service worker `biomeca-v361`.
+
 ## Fin de tâche : mise à jour de la documentation
 
 À **chaque fin de tâche** (ou lot de tâches), mettre à jour **CLAUDE.md** (règles et
