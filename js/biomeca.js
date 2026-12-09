@@ -5079,7 +5079,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v360';
+const APP_BUILD = 'v361';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -5860,7 +5860,7 @@ function nav(id) {
   if (pg) { pg.classList.add('active'); pg.style.display = 'block'; }
   const map = {
     'pg-patients':'tn-patients',
-    'pg-praticiens':'tn-praticiens','pg-params':'tn-params','pg-actes':'tn-facturation','pg-exercices':'tn-exercices','pg-documents':'tn-patients','pg-ordonnances':'tn-patients','pg-sterilisation':'tn-sterilisation','pg-notifications':'tn-notifications',
+    'pg-praticiens':'tn-praticiens','pg-params':'tn-params','pg-actes':'tn-facturation','pg-comptabilite':'tn-comptabilite','pg-exercices':'tn-exercices','pg-documents':'tn-patients','pg-ordonnances':'tn-patients','pg-sterilisation':'tn-sterilisation','pg-notifications':'tn-notifications',
     'pg-sport':'tn-patients','pg-posturo':'tn-patients',
     'pg-agenda':'tn-agenda'
   };
@@ -5869,6 +5869,7 @@ function nav(id) {
   if(id === 'pg-patients') { renderPatientList(); populatePratSelect(); }
   if(id === 'pg-praticiens') renderPratList();
   if(id === 'pg-actes') renderActesPage();
+  if(id === 'pg-comptabilite') renderComptabilitePage();
   if(id === 'pg-exercices') renderExercicesPage();
   if(id === 'pg-documents') renderDocumentsPage();
   if(id === 'pg-ordonnances') renderOrdonnancesPage();
@@ -34717,6 +34718,440 @@ async function ouvrirRecuperationDocuments() {
     modal.innerHTML = '<div style="background:var(--card);border-radius:14px;padding:24px;max-width:420px;font-size:13px;"><div style="color:var(--red);">Documents indisponibles (' + _escHtml(err.message) + '). Vérifiez votre connexion puis réessayez.</div>' +
       '<div style="margin-top:12px;"><button class="btn" style="font-size:12px;padding:5px 14px;" onclick="document.getElementById(\'modal-recuperation-documents\').style.display=\'none\'">Fermer</button></div></div>';
   }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Comptabilité — chiffre d'affaires des factures émises (lecture seule, rien n'est écrit en base)
+// ═══════════════════════════════════════════════════════════════════
+// Décisions de Joël (09/12/2026) : CA daté à la DATE DE LA FACTURE ; part Sécu (tiers payant)
+// incluse dans le CA, avec le détail patient / Sécu ; catégories déduites du catalogue avec un
+// réglage modifiable (praticiens[0].comptaCategories = { clé d'acte: catégorie }) ; export CSV +
+// factures acquittées. Sans avoir ni TVA. Les montants sont des centimes entiers.
+const COMPTA_CATEGORIES = {
+  bilan: 'Bilan',
+  bilan_semelles: 'Bilan + semelles',
+  semelles: 'Semelles',
+  pedicurie: 'Pédicurie',
+  autres: 'Autres (frais, majorations, télésoin)',
+};
+const COMPTA_COULEURS = { bilan: '#175FA8', bilan_semelles: '#7c3aed', semelles: '#0f9d8a', pedicurie: '#d97706', autres: '#9ca3af' };
+const COMPTA_MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const _comptaNorm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Clé stable d'un acte : son code, sinon son titre normalisé.
+function _comptaCleActe(l) {
+  const code = String(l?.code ?? '').trim();
+  return code || 'lib:' + _comptaNorm(l?.libelle).trim();
+}
+// Catégorie d'une ligne : réglage du praticien s'il existe, sinon déduite du code et du titre.
+function _comptaCategorieLigne(l, reglage) {
+  const cle = _comptaCleActe(l);
+  const forcee = reglage && Object.prototype.hasOwnProperty.call(reglage, cle) ? reglage[cle] : null;
+  if (forcee && Object.prototype.hasOwnProperty.call(COMPTA_CATEGORIES, forcee)) return forcee;
+  const code = String(l?.code ?? '').toUpperCase();
+  if (/^(FRAIS|MAJ|TEL)-/.test(code)) return 'autres';
+  const t = _comptaNorm(String(l?.code ?? '') + ' ' + String(l?.libelle ?? ''));
+  const sem = /semelle|orthese|\blpp\b|(^|\s)pod-1(\s|$)/.test(t);
+  const bil = /bilan|consultation|(^|\s)pod-0,67(\s|$)/.test(t);
+  if (sem && bil) return 'bilan_semelles';
+  if (sem) return 'semelles';
+  if (bil) return 'bilan';
+  if (/pedicur|soin|(^|\s)amp-|pansement|ongle|durillon|verrue|callosit|hyperkeratose/.test(t)) return 'pedicurie';
+  return 'autres';
+}
+// Répartit un total entier selon des poids, sans perdre un centime (plus grands restes).
+function _comptaPartager(total, poids) {
+  const out = new Array(poids.length).fill(0);
+  if (!poids.length) return out;
+  const somme = poids.reduce((s, p) => s + p, 0);
+  if (!(somme > 0)) { out[0] = total; return out; }
+  let reste = total;
+  const frac = [];
+  poids.forEach((p, i) => {
+    const brut = (total * p) / somme;
+    out[i] = Math.floor(brut);
+    reste -= out[i];
+    frac.push([brut - out[i], i]);
+  });
+  frac.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (let k = 0; reste > 0 && k < frac.length; k++, reste--) out[frac[k][1]]++;
+  return out;
+}
+// Ventile le total d'une facture sur ses lignes : la somme des lignes égale TOUJOURS total_cents.
+// Complément d'honoraires (prix de l'ensemble > somme des tarifs) → lignes de semelles s'il y en a,
+// sinon toutes les lignes ; remise → toutes les lignes au prorata. La part Sécu suit le même prorata.
+function _comptaVentiler(d, reglage) {
+  const lignes = Array.isArray(d?.lignes) ? d.lignes : [];
+  const total = Number.isInteger(d?.total_cents) ? d.total_cents : 0;
+  const secu = Number.isInteger(d?.part_secu_cents) ? d.part_secu_cents : 0;
+  if (!lignes.length) return [{ cat: 'autres', cle: 'sans-detail', libelle: 'Sans détail', code: null, qte: 1, ca: total, secu }];
+  const items = lignes.map((l) => {
+    const q = Number(l?.qte);
+    const qte = Number.isFinite(q) && q > 0 ? q : 1;
+    const prix = Number.isInteger(l?.prix_cents) ? l.prix_cents : 0;
+    return { cat: _comptaCategorieLigne(l, reglage), cle: _comptaCleActe(l), libelle: String(l?.libelle || l?.code || 'Acte'), code: l?.code || null, qte, base: prix * qte };
+  });
+  const ca = items.map((i) => i.base);
+  const ecart = total - ca.reduce((s, v) => s + v, 0);
+  if (ecart !== 0) {
+    const sem = items.map((i, k) => (i.cat === 'semelles' || i.cat === 'bilan_semelles' ? k : -1)).filter((k) => k >= 0);
+    const cibles = ecart > 0 && sem.length ? sem : items.map((_i, k) => k);
+    const parts = _comptaPartager(Math.abs(ecart), cibles.map((k) => items[k].base));
+    cibles.forEach((k, n) => { ca[k] += ecart > 0 ? parts[n] : -parts[n]; });
+  }
+  const parSecu = _comptaPartager(secu, ca.map((v) => Math.max(0, v)));
+  return items.map((i, k) => ({ cat: i.cat, cle: i.cle, libelle: i.libelle, code: i.code, qte: i.qte, ca: ca[k], secu: parSecu[k] }));
+}
+// Catégorie de la FACTURE : bilan / bilan + semelles / semelles / pédicurie / autres.
+function _comptaCategorieFacture(items) {
+  const sem = items.some((i) => i.cat === 'semelles' || i.cat === 'bilan_semelles');
+  const bil = items.some((i) => i.cat === 'bilan' || i.cat === 'bilan_semelles');
+  if (sem && bil) return 'bilan_semelles';
+  if (sem) return 'semelles';
+  if (bil) return 'bilan';
+  if (items.some((i) => i.cat === 'pedicurie')) return 'pedicurie';
+  return 'autres';
+}
+// CA = factures ÉMISES (jamais brouillons ni devis), à leur date de facture.
+function _comptaFacturesValides(docs) {
+  return (Array.isArray(docs) ? docs : []).filter((d) => d && d.type === 'facture' && d.statut === 'emis' &&
+    Number.isInteger(d.total_cents) && /^\d{4}-\d{2}-\d{2}/.test(String(d.date_document ?? '')));
+}
+const _comptaAcquittee = (d) => !!d?.paiement_mode && !!d?.paiement_date;
+// Clé de période d'une date ISO : jour AAAA-MM-JJ, semaine ISO AAAA-Sss, mois AAAA-MM, année AAAA.
+function _comptaCle(iso, gran) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? ''));
+  if (!m) return null;
+  if (gran === 'jour') return m[0];
+  if (gran === 'mois') return m[1] + '-' + m[2];
+  if (gran === 'annee') return m[1];
+  const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  const an = t.getUTCFullYear();
+  const sem = Math.ceil(((t - Date.UTC(an, 0, 1)) / 86400000 + 1) / 7);
+  return an + '-S' + String(sem).padStart(2, '0');
+}
+function _comptaVide() {
+  return { ca: 0, secu: 0, patient: 0, nb: 0, nbAcq: 0, caAcq: 0, parCat: {}, parLigneCat: {}, nbAvec: { semelles: 0, bilan: 0 }, parActe: {} };
+}
+function _comptaAjouter(acc, d, reglage) {
+  const items = _comptaVentiler(d, reglage);
+  const cat = _comptaCategorieFacture(items);
+  const secu = Number.isInteger(d.part_secu_cents) ? d.part_secu_cents : 0;
+  acc.ca += d.total_cents; acc.secu += secu; acc.patient += d.total_cents - secu; acc.nb++;
+  if (_comptaAcquittee(d)) { acc.nbAcq++; acc.caAcq += d.total_cents; }
+  const pc = acc.parCat[cat] || (acc.parCat[cat] = { ca: 0, nb: 0 });
+  pc.ca += d.total_cents; pc.nb++;
+  if (items.some((i) => i.cat === 'semelles' || i.cat === 'bilan_semelles')) acc.nbAvec.semelles++;
+  if (items.some((i) => i.cat === 'bilan' || i.cat === 'bilan_semelles')) acc.nbAvec.bilan++;
+  for (const i of items) {
+    acc.parLigneCat[i.cat] = (acc.parLigneCat[i.cat] || 0) + i.ca;
+    const a = acc.parActe[i.cle] || (acc.parActe[i.cle] = { cle: i.cle, libelle: i.libelle, cat: i.cat, qte: 0, ca: 0 });
+    a.qte += i.qte; a.ca += i.ca;
+  }
+}
+// Totaux d'un ensemble de factures.
+function _comptaTotaux(docs, reglage) {
+  const acc = _comptaVide();
+  for (const d of _comptaFacturesValides(docs)) _comptaAjouter(acc, d, reglage);
+  return acc;
+}
+// Série par période : { clé: totaux }.
+function _comptaSerie(docs, reglage, gran) {
+  const out = {};
+  for (const d of _comptaFacturesValides(docs)) {
+    const k = _comptaCle(d.date_document, gran);
+    _comptaAjouter(out[k] || (out[k] = _comptaVide()), d, reglage);
+  }
+  return out;
+}
+function _comptaEvolution(actuel, precedent) {
+  if (!Number.isInteger(precedent) || precedent <= 0) return null;
+  return Math.round(((actuel - precedent) / precedent) * 1000) / 10;
+}
+function _comptaLibellePeriode(cle, gran) {
+  if (gran === 'mois') { const [a, m] = cle.split('-'); return COMPTA_MOIS[+m - 1] + ' ' + a; }
+  if (gran === 'jour') return _dateFr(cle);
+  if (gran === 'semaine') return 'Semaine ' + cle.slice(6) + ' · ' + cle.slice(0, 4);
+  return cle;
+}
+function _comptaLibelleCourt(cle, gran) {
+  if (gran === 'mois') return COMPTA_MOIS[+cle.slice(5) - 1].slice(0, 3) + '.';
+  if (gran === 'jour') return cle.slice(8);
+  if (gran === 'semaine') return 'S' + cle.slice(6);
+  return cle;
+}
+// Clés affichées dans le graphique : mois de l'année complets (12), sinon les périodes qui ont des factures.
+function _comptaClesAffichees(serie, gran, annee) {
+  if (gran === 'mois') return Array.from({ length: 12 }, (_v, i) => annee + '-' + String(i + 1).padStart(2, '0'));
+  return Object.keys(serie).sort();
+}
+// Classement des mois les plus forts pour une famille (semelles ou bilans), toutes années confondues.
+function _comptaMoisForts(docs, reglage, famille, n) {
+  const serie = _comptaSerie(docs, reglage, 'mois');
+  const cats = famille === 'semelles' ? ['semelles', 'bilan_semelles'] : ['bilan', 'bilan_semelles'];
+  return Object.keys(serie).map((k) => ({
+    cle: k, ca: cats.reduce((s, c) => s + (serie[k].parLigneCat[c] || 0), 0), nb: serie[k].nbAvec[famille === 'semelles' ? 'semelles' : 'bilan'],
+  })).filter((x) => x.nb > 0 || x.ca > 0).sort((a, b) => b.ca - a.ca || b.nb - a.nb || (a.cle < b.cle ? 1 : -1)).slice(0, n || 5);
+}
+// ── Export CSV comptable (séparateur « ; », virgule décimale, BOM pour Excel) ──
+const _comptaMontantCsv = (c) => (Number.isInteger(c) ? (c < 0 ? '-' : '') + Math.floor(Math.abs(c) / 100) + ',' + String(Math.abs(c) % 100).padStart(2, '0') : '');
+function _comptaCsvCellule(v) {
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // jamais interprété comme formule par le tableur
+  return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function _comptaCsv(entete, lignes) {
+  return '\ufeff' + [entete].concat(lignes).map((l) => l.map(_comptaCsvCellule).join(';')).join('\r\n') + '\r\n';
+}
+// Une ligne par facture ÉMISE ET ACQUITTÉE.
+function _comptaCsvFactures(docs, reglage) {
+  const lignes = _comptaFacturesValides(docs).filter(_comptaAcquittee)
+    .sort((a, b) => (a.date_document < b.date_document ? -1 : a.date_document > b.date_document ? 1 : String(a.numero).localeCompare(String(b.numero))))
+    .map((d) => {
+      const secu = Number.isInteger(d.part_secu_cents) ? d.part_secu_cents : 0;
+      const p = d.patient || {};
+      return [d.numero, _dateFr(d.date_document), ((p.nom || '') + ' ' + (p.prenom || '')).trim(),
+        COMPTA_CATEGORIES[_comptaCategorieFacture(_comptaVentiler(d, reglage))],
+        _comptaMontantCsv(d.total_cents), _comptaMontantCsv(secu), _comptaMontantCsv(d.total_cents - secu),
+        d.tiers_payant ? 'oui' : 'non', MODES_PAIEMENT[d.paiement_mode] || d.paiement_mode, _dateFr(d.paiement_date)];
+    });
+  return _comptaCsv(['Numéro', 'Date de facture', 'Patient', 'Catégorie', 'Total (€, sans TVA)', 'Part Sécu tiers payant (€)', 'Net patient (€)', 'Tiers payant', 'Mode de règlement', 'Date d\u2019acquittement'], lignes);
+}
+// Une ligne par acte facturé (montant ventilé : la somme égale le total de la facture).
+function _comptaCsvLignes(docs, reglage) {
+  const lignes = [];
+  for (const d of _comptaFacturesValides(docs).filter(_comptaAcquittee).sort((a, b) => (a.date_document < b.date_document ? -1 : a.date_document > b.date_document ? 1 : String(a.numero).localeCompare(String(b.numero))))) {
+    for (const i of _comptaVentiler(d, reglage)) {
+      lignes.push([d.numero, _dateFr(d.date_document), COMPTA_CATEGORIES[i.cat], i.code || '', i.libelle, i.qte, _comptaMontantCsv(i.ca), _comptaMontantCsv(i.secu)]);
+    }
+  }
+  return _comptaCsv(['Numéro', 'Date de facture', 'Catégorie', 'Code acte', 'Acte', 'Quantité', 'Montant (€, sans TVA)', 'dont part Sécu (€)'], lignes);
+}
+// Factures d'une période : année « AAAA » ou mois « AAAA-MM » (date de facture).
+function _comptaDocsPeriode(docs, prefixe) {
+  return _comptaFacturesValides(docs).filter((d) => String(d.date_document).startsWith(prefixe));
+}
+// ── Graphiques maison (SVG), aucune dépendance ──
+function _comptaSvgBarres(cles, gran, serie) {
+  const W = 720, H = 250, ml = 58, mr = 10, mt = 12, mb = 30;
+  const total = (k) => (serie[k] ? serie[k].ca : 0);
+  const max = Math.max(100, ...cles.map(total));
+  const pas = Math.pow(10, Math.floor(Math.log10(max / 4)));
+  const unite = [1, 2, 5, 10].map((f) => f * pas).find((u) => max / u <= 5) || pas * 10;
+  const haut = Math.ceil(max / unite) * unite;
+  const y = (v) => mt + (H - mt - mb) * (1 - v / haut);
+  const lg = (W - ml - mr) / Math.max(1, cles.length);
+  const lb = Math.max(2, Math.min(46, lg * 0.7));
+  let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;" role="img" aria-label="Chiffre d\u2019affaires par période">';
+  for (let v = 0; v <= haut; v += unite) {
+    s += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#e5e7eb"/>' +
+      '<text x="' + (ml - 6) + '" y="' + (y(v) + 3) + '" font-size="10" text-anchor="end" fill="#6b7280">' + Math.round(v / 100).toLocaleString('fr-FR') + ' €</text>';
+  }
+  const saut = Math.ceil(cles.length / 14);
+  cles.forEach((k, i) => {
+    const x = ml + lg * i + (lg - lb) / 2;
+    let cumul = 0;
+    const t = serie[k];
+    let titre = _escHtml(_comptaLibellePeriode(k, gran)) + ' : ' + _escHtml(_centimesVersEuros(total(k)));
+    if (t) titre += ' (' + t.nb + ' facture' + (t.nb > 1 ? 's' : '') + ')';
+    s += '<g><title>' + titre + '</title>';
+    for (const c of Object.keys(COMPTA_CATEGORIES)) {
+      const v = t && t.parCat[c] ? t.parCat[c].ca : 0;
+      if (v <= 0) continue;
+      s += '<rect x="' + x.toFixed(1) + '" y="' + y(cumul + v).toFixed(1) + '" width="' + lb.toFixed(1) + '" height="' + Math.max(0.5, y(cumul) - y(cumul + v)).toFixed(1) + '" fill="' + COMPTA_COULEURS[c] + '"/>';
+      cumul += v;
+    }
+    s += '</g>';
+    if (i % saut === 0) s += '<text x="' + (x + lb / 2).toFixed(1) + '" y="' + (H - 12) + '" font-size="10" text-anchor="middle" fill="#6b7280">' + _escHtml(_comptaLibelleCourt(k, gran)) + '</text>';
+  });
+  return s + '</svg>';
+}
+function _comptaLegende() {
+  return '<div style="display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--mut);margin-top:6px;">' +
+    Object.keys(COMPTA_CATEGORIES).map((c) => '<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:' + COMPTA_COULEURS[c] + ';margin-right:4px;"></span>' + _escHtml(COMPTA_CATEGORIES[c].split(' (')[0]) + '</span>').join('') + '</div>';
+}
+function _comptaHtmlClassement(titre, liste, couleur) {
+  const max = Math.max(1, ...liste.map((x) => x.ca));
+  const corps = liste.length ? liste.map((x, i) => '<div style="display:flex;align-items:center;gap:8px;font-size:12px;margin:5px 0;">' +
+    '<span style="width:118px;color:var(--txt);">' + (i + 1) + '. ' + _escHtml(_comptaLibellePeriode(x.cle, 'mois')) + '</span>' +
+    '<span style="flex:1;background:#eef2f7;border-radius:4px;height:12px;"><span style="display:block;height:12px;border-radius:4px;background:' + couleur + ';width:' + Math.round((x.ca / max) * 100) + '%;"></span></span>' +
+    '<span style="width:150px;text-align:right;">' + _eur(x.ca) + ' <span style="color:var(--mut);">· ' + x.nb + ' fact.</span></span></div>').join('')
+    : '<div style="font-size:12px;color:var(--mut);">Aucune facture concernée pour l\u2019instant.</div>';
+  return '<div style="flex:1;min-width:300px;"><div style="font-size:13px;font-weight:700;margin-bottom:4px;">' + _escHtml(titre) + '</div>' + corps + '</div>';
+}
+function _comptaHtmlEvolution(p) {
+  if (p === null) return '<span style="color:var(--mut);">—</span>';
+  return '<span style="color:' + (p >= 0 ? 'var(--green,#15803d)' : 'var(--red,#b91c1c)') + ';font-weight:700;">' + (p >= 0 ? '▲ +' : '▼ ') + String(p).replace('.', ',') + ' %</span>';
+}
+// ── Page ──
+let _comptaDocs = [];
+let _comptaEtat = null;
+let _comptaCharge = false;
+function _comptaReglage() {
+  const r = typeof praticiens !== 'undefined' && praticiens[0] ? praticiens[0].comptaCategories : null;
+  return r && typeof r === 'object' ? r : {};
+}
+async function chargerComptabilite() {
+  const toutes = [];
+  for (let debut = 0; debut < 20000; debut += 1000) {
+    const res = await _docRequete('documents_facturation?select=*&type=eq.facture&statut=eq.emis&order=date_document.desc,numero.desc&limit=1000&offset=' + debut);
+    const lot = await res.json();
+    toutes.push(...lot);
+    if (lot.length < 1000) break;
+  }
+  _comptaDocs = toutes;
+  _comptaCharge = true;
+  return toutes;
+}
+function _comptaHtmlPage() {
+  const reglage = _comptaReglage();
+  const e = _comptaEtat;
+  const valides = _comptaFacturesValides(_comptaDocs);
+  const annees = Array.from(new Set(valides.map((d) => d.date_document.slice(0, 4)).concat([e.annee]))).sort().reverse();
+  const sel = (_id, opts, val, fn) => '<select class="inp" style="width:auto;display:inline-block;font-size:12px;padding:4px 8px;" onchange="' + fn + '(this.value)">' +
+    opts.map(([v, l]) => '<option value="' + _escHtml(v) + '"' + (String(v) === String(val) ? ' selected' : '') + '>' + _escHtml(l) + '</option>').join('') + '</select>';
+  const prefixe = e.gran === 'annee' ? '' : e.gran === 'jour' ? e.annee + '-' + e.mois : e.annee;
+  const dansVue = prefixe ? valides.filter((d) => d.date_document.startsWith(prefixe)) : valides;
+  const serie = _comptaSerie(dansVue, reglage, e.gran);
+  const cles = _comptaClesAffichees(serie, e.gran, e.annee);
+  const tot = _comptaTotaux(dansVue, reglage);
+  const anneeEvol = e.gran === 'annee' ? null : _comptaEvolution(_comptaTotaux(valides.filter((d) => d.date_document.startsWith(e.annee)), reglage).ca,
+    _comptaTotaux(valides.filter((d) => d.date_document.startsWith(String(+e.annee - 1))), reglage).ca);
+  const carte = (t, v, s) => '<div style="flex:1;min-width:150px;background:var(--card);border:1px solid var(--bord);border-radius:10px;padding:10px 12px;"><div style="font-size:11px;color:var(--mut);">' + t + '</div><div style="font-size:18px;font-weight:700;">' + v + '</div><div style="font-size:11px;color:var(--mut);">' + (s || '&nbsp;') + '</div></div>';
+  const portee = e.gran === 'annee' ? 'toutes années' : e.gran === 'jour' ? _comptaLibellePeriode(e.annee + '-' + e.mois, 'mois') : 'année ' + e.annee;
+  let h = '<div class="card" style="margin-bottom:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12px;">' +
+    '<span>Regrouper par</span>' + sel('g', [['jour', 'Jour'], ['semaine', 'Semaine'], ['mois', 'Mois'], ['annee', 'Année']], e.gran, 'modifierComptaGran') +
+    (e.gran !== 'annee' ? '<span>Année</span>' + sel('a', annees.map((a) => [a, a]), e.annee, 'modifierComptaAnnee') : '') +
+    '<span>Mois</span>' + sel('m', COMPTA_MOIS.map((n, i) => [String(i + 1).padStart(2, '0'), n]), e.mois, 'modifierComptaMois') +
+    '</div>';
+  h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">' +
+    carte('Chiffre d\u2019affaires (' + _escHtml(portee) + ')', _eur(tot.ca), tot.nb + ' facture' + (tot.nb > 1 ? 's' : '') + (anneeEvol !== null ? ' · vs ' + (+e.annee - 1) + ' : ' + _comptaHtmlEvolution(anneeEvol) : '')) +
+    carte('Payé par les patients', _eur(tot.patient), 'net après tiers payant') +
+    carte('Payé par la Sécu (tiers payant)', _eur(tot.secu), 'inclus dans le chiffre d\u2019affaires') +
+    carte('Factures acquittées', tot.nb ? tot.nbAcq + ' / ' + tot.nb : '—', _eur(tot.caAcq) + ' encaissés') + '</div>';
+  h += '<div class="card" style="margin-bottom:12px;"><div class="stitle">Chiffre d\u2019affaires par ' + { jour: 'jour', semaine: 'semaine', mois: 'mois', annee: 'année' }[e.gran] + ' (' + _escHtml(portee) + ')</div>' +
+    (cles.length ? _comptaSvgBarres(cles, e.gran, serie) + _comptaLegende() : '<div style="font-size:13px;color:var(--mut);">Aucune facture émise sur cette période.</div>') + '</div>';
+  // Tableau par période
+  const lignesPer = Object.keys(serie).sort().reverse().map((k, i, tab) => {
+    const prec = serie[tab[i + 1]];
+    return '<tr><td>' + _escHtml(_comptaLibellePeriode(k, e.gran)) + '</td><td style="text-align:right;">' + serie[k].nb + '</td><td style="text-align:right;"><b>' + _eur(serie[k].ca) + '</b></td><td style="text-align:right;">' + _eur(serie[k].secu) + '</td><td style="text-align:right;">' + _eur(serie[k].patient) + '</td><td style="text-align:right;">' + _comptaHtmlEvolution(prec ? _comptaEvolution(serie[k].ca, prec.ca) : null) + '</td></tr>';
+  }).join('');
+  h += '<div class="card" style="margin-bottom:12px;overflow:auto;"><div class="stitle">Détail par période</div><table style="width:100%;font-size:12px;border-collapse:collapse;"><thead><tr style="text-align:right;color:var(--mut);"><th style="text-align:left;">Période</th><th>Factures</th><th>CA</th><th>dont Sécu</th><th>dont patient</th><th>Évolution</th></tr></thead><tbody>' +
+    (lignesPer || '<tr><td colspan="6" style="color:var(--mut);">—</td></tr>') + '</tbody></table></div>';
+  // Types de consultation (facture entière)
+  const catsF = Object.keys(COMPTA_CATEGORIES).filter((c) => tot.parCat[c]).map((c) => '<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:' + COMPTA_COULEURS[c] + ';margin-right:6px;"></span>' + _escHtml(COMPTA_CATEGORIES[c]) + '</td><td style="text-align:right;">' + tot.parCat[c].nb + '</td><td style="text-align:right;"><b>' + _eur(tot.parCat[c].ca) + '</b></td><td style="text-align:right;">' + (tot.ca ? Math.round((tot.parCat[c].ca / tot.ca) * 100) : 0) + ' %</td></tr>').join('');
+  h += '<div class="card" style="margin-bottom:12px;overflow:auto;"><div class="stitle">Par type de facture (' + _escHtml(portee) + ')</div><table style="width:100%;font-size:12px;border-collapse:collapse;"><thead><tr style="text-align:right;color:var(--mut);"><th style="text-align:left;">Type</th><th>Factures</th><th>CA</th><th>Part</th></tr></thead><tbody>' + (catsF || '<tr><td colspan="4" style="color:var(--mut);">—</td></tr>') + '</tbody></table></div>';
+  // Mois forts
+  h += '<div class="card" style="margin-bottom:12px;"><div class="stitle">Mois forts (toutes années)</div><div style="display:flex;gap:24px;flex-wrap:wrap;">' +
+    _comptaHtmlClassement('Semelles — CA des lignes de semelles', _comptaMoisForts(valides, reglage, 'semelles', 5), COMPTA_COULEURS.semelles) +
+    _comptaHtmlClassement('Bilans — CA des lignes de bilan', _comptaMoisForts(valides, reglage, 'bilans', 5), COMPTA_COULEURS.bilan) + '</div>' +
+    '<div style="font-size:11px;color:var(--mut);margin-top:6px;">Le complément d\u2019honoraires d\u2019un prix d\u2019ensemble (ex. bilan + semelles à 160 €) est compté sur les semelles.</div></div>';
+  // Par acte
+  const actes = Object.values(tot.parActe).sort((a, b) => b.ca - a.ca);
+  h += '<div class="card" style="margin-bottom:12px;overflow:auto;"><div class="stitle">Par acte (' + _escHtml(portee) + ')</div><table style="width:100%;font-size:12px;border-collapse:collapse;"><thead><tr style="text-align:right;color:var(--mut);"><th style="text-align:left;">Acte</th><th style="text-align:left;">Catégorie</th><th>Quantité</th><th>CA</th></tr></thead><tbody>' +
+    (actes.map((a) => '<tr><td>' + _escHtml(a.libelle) + '</td><td>' + _escHtml(COMPTA_CATEGORIES[a.cat].split(' (')[0]) + '</td><td style="text-align:right;">' + a.qte + '</td><td style="text-align:right;"><b>' + _eur(a.ca) + '</b></td></tr>').join('') || '<tr><td colspan="4" style="color:var(--mut);">—</td></tr>') + '</tbody></table></div>';
+  // Exports
+  const bloc = (titre, pref) => {
+    const n = _comptaDocsPeriode(_comptaDocs, pref);
+    const nbAcq = n.filter(_comptaAcquittee).length;
+    return '<div style="margin:8px 0;font-size:12px;"><b>' + titre + '</b> : ' + n.length + ' facture' + (n.length > 1 ? 's' : '') + ', dont ' + nbAcq + ' acquittée' + (nbAcq > 1 ? 's' : '') + (n.length > nbAcq ? ' <span style="color:var(--mut);">(les ' + (n.length - nbAcq) + ' non réglée' + (n.length - nbAcq > 1 ? 's ne sont' : ' n\u2019est') + ' pas exportée' + (n.length - nbAcq > 1 ? 's' : '') + ')</span>' : '') + '<br/>' +
+      '<button class="btn" style="' + _CSS_BTN + 'margin:4px 6px 0 0;"' + (nbAcq ? '' : ' disabled') + ' onclick="exporterComptaCsv(\'' + pref + '\',\'factures\')">⬇️ CSV des factures</button>' +
+      '<button class="btn" style="' + _CSS_BTN + 'margin:4px 6px 0 0;"' + (nbAcq ? '' : ' disabled') + ' onclick="exporterComptaCsv(\'' + pref + '\',\'lignes\')">⬇️ CSV détaillé par acte</button>' +
+      '<button class="btn" style="' + _CSS_BTN + 'margin:4px 0 0;"' + (nbAcq ? '' : ' disabled') + ' onclick="imprimerFacturesAcquittees(\'' + pref + '\')">🖨 Toutes les factures acquittées (un PDF)</button></div>';
+  };
+  h += '<div class="card" style="margin-bottom:12px;"><div class="stitle">Export pour le comptable</div>' +
+    '<div style="font-size:11px;color:var(--mut);">Factures émises <b>et acquittées</b>, classées par date de facture. Montants sans TVA. Dans la fenêtre d\u2019impression, choisissez « Enregistrer au format PDF ».</div>' +
+    bloc('Année ' + _escHtml(e.annee), e.annee) + bloc(_escHtml(COMPTA_MOIS[+e.mois - 1]) + ' ' + _escHtml(e.annee), e.annee + '-' + e.mois) + '</div>';
+  // Réglage des catégories
+  const vus = {};
+  for (const d of valides) for (const l of d.lignes || []) { const k = _comptaCleActe(l); if (!vus[k]) vus[k] = l.libelle || l.code || k; }
+  for (const a of _actesCache || []) { const k = _comptaCleActe(a); if (!vus[k]) vus[k] = a.libelle || a.code || k; }
+  const lignesReg = Object.keys(vus).sort((a, b) => String(vus[a]).localeCompare(String(vus[b]), 'fr')).map((k) => {
+    const auto = _comptaCategorieLigne({ code: k.startsWith('lib:') ? '' : k, libelle: k.startsWith('lib:') ? vus[k] : vus[k] }, {});
+    const forcee = Object.prototype.hasOwnProperty.call(reglage, k) ? reglage[k] : '';
+    return '<tr><td>' + _escHtml(vus[k]) + '</td><td><select class="inp" style="font-size:12px;padding:3px 6px;width:auto;" onchange="modifierCategorieCompta(\'' + encodeURIComponent(k) + '\',this.value)">' +
+      '<option value=""' + (forcee ? '' : ' selected') + '>Automatique (' + _escHtml(COMPTA_CATEGORIES[auto].split(' (')[0]) + ')</option>' +
+      Object.keys(COMPTA_CATEGORIES).map((c) => '<option value="' + c + '"' + (forcee === c ? ' selected' : '') + '>' + _escHtml(COMPTA_CATEGORIES[c].split(' (')[0]) + '</option>').join('') + '</select></td></tr>';
+  }).join('');
+  h += '<div class="card"><div class="stitle">Catégorie de chaque acte</div><div style="font-size:11px;color:var(--mut);margin-bottom:6px;">Déduite du code et du titre ; vous pouvez la corriger. Ne change aucune facture : seulement le classement ici.</div>' +
+    '<table style="width:100%;font-size:12px;border-collapse:collapse;"><tbody>' + (lignesReg || '<tr><td style="color:var(--mut);">Aucun acte.</td></tr>') + '</tbody></table></div>';
+  return h;
+}
+async function renderComptabilitePage() {
+  const zone = document.getElementById('compta-contenu');
+  if (!zone) return;
+  if (!_comptaEtat) {
+    const a = new Date();
+    _comptaEtat = { gran: 'mois', annee: String(a.getFullYear()), mois: String(a.getMonth() + 1).padStart(2, '0') };
+  }
+  zone.innerHTML = '<div style="font-size:13px;color:var(--mut);">Chargement des factures…</div>';
+  try {
+    await chargerComptabilite();
+    try { await chargerActes(); } catch (_e) { /* le catalogue reste facultatif ici */ }
+    zone.innerHTML = _comptaHtmlPage();
+  } catch (err) {
+    zone.innerHTML = '<div style="font-size:13px;color:var(--red);">Comptabilité indisponible (' + _escHtml(err.message) + '). Vérifiez votre connexion puis réessayez.</div>';
+  }
+}
+function _comptaRedessiner() {
+  const zone = document.getElementById('compta-contenu');
+  if (zone && _comptaCharge) zone.innerHTML = _comptaHtmlPage();
+}
+function modifierComptaGran(v) { if (['jour', 'semaine', 'mois', 'annee'].includes(v)) { _comptaEtat.gran = v; _comptaRedessiner(); } }
+function modifierComptaAnnee(v) { if (/^\d{4}$/.test(v)) { _comptaEtat.annee = v; _comptaRedessiner(); } }
+function modifierComptaMois(v) { if (/^(0[1-9]|1[0-2])$/.test(v)) { _comptaEtat.mois = v; _comptaRedessiner(); } }
+function modifierCategorieCompta(cleCodee, valeur) {
+  if (globalThis?._modeConsultation) return;
+  const pr = praticiens[0];
+  if (!pr) { alert('Créez d\u2019abord une fiche praticien.'); return; }
+  const cle = decodeURIComponent(cleCodee);
+  const r = Object.assign({}, pr.comptaCategories && typeof pr.comptaCategories === 'object' ? pr.comptaCategories : {});
+  if (valeur && Object.prototype.hasOwnProperty.call(COMPTA_CATEGORIES, valeur)) r[cle] = valeur; else delete r[cle];
+  pr.comptaCategories = r;
+  savePraticiens();
+  _comptaRedessiner();
+}
+function _comptaTelecharger(nom, texte, type) {
+  const url = URL.createObjectURL(new Blob([texte], { type }));
+  const a = document.createElement('a');
+  a.href = url; a.download = nom;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function exporterComptaCsv(prefixe, sorte) {
+  if (!/^\d{4}(-\d{2})?$/.test(prefixe)) return;
+  const docs = _comptaDocsPeriode(_comptaDocs, prefixe);
+  const csv = sorte === 'lignes' ? _comptaCsvLignes(docs, _comptaReglage()) : _comptaCsvFactures(docs, _comptaReglage());
+  _comptaTelecharger('Verticy-' + (sorte === 'lignes' ? 'actes' : 'factures') + '-acquittees-' + prefixe + '.csv', csv, 'text/csv;charset=utf-8');
+}
+// Toutes les factures acquittées d'une période dans UN document imprimable (une facture par page).
+function _htmlPageImpressionLot(docs, titre) {
+  const pages = docs.map((d) => '<div style="page-break-after:always;">' + _htmlCorpsDocument(d, false) + '</div></div>').join('');
+  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>' + _escHtml(titre) + '</title><style>' +
+    ':root{--bord:#d1d5db;--mut:#4b5563;--txt:#111827;--dim:#6b7280;--red:#b91c1c;--green:#15803d;--blue:#175FA8}' +
+    '@page{size:A4;margin:14mm}' +
+    'html,body{background:#fff;color:#111827;margin:0;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}' +
+    '.card{border:none;background:#fff;padding:0!important;max-width:182mm;margin:0 auto}' +
+    'table{border-collapse:collapse;width:100%}tr{page-break-inside:avoid}' +
+    '</style></head><body>' + pages + '</body></html>';
+}
+function imprimerFacturesAcquittees(prefixe) {
+  if (!/^\d{4}(-\d{2})?$/.test(prefixe)) return;
+  const docs = _comptaDocsPeriode(_comptaDocs, prefixe).filter(_comptaAcquittee)
+    .sort((a, b) => (a.date_document < b.date_document ? -1 : a.date_document > b.date_document ? 1 : String(a.numero).localeCompare(String(b.numero))));
+  if (!docs.length) return;
+  document.querySelectorAll('iframe.doc-impression').forEach((f) => f.remove());
+  const iframe = document.createElement('iframe');
+  iframe.className = 'doc-impression';
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:none;';
+  document.body.appendChild(iframe);
+  const idoc = iframe.contentDocument || iframe.contentWindow.document;
+  idoc.open(); idoc.write(_htmlPageImpressionLot(docs, 'Factures acquittees ' + prefixe)); idoc.close();
+  setTimeout(function() {
+    try { iframe.contentWindow.focus(); iframe.contentWindow.print(); }
+    catch (_e) { alert('Impression impossible. Réessayez ou utilisez Cmd/Ctrl+P.'); }
+  }, 400);
 }
 function _htmlListeDocuments() {
   if (!_docListe.length) return '<div style="font-size:13px;color:var(--mut);padding:8px 0;">Aucun document pour ce patient.</div>';
