@@ -1,4 +1,4 @@
-// Arrivée d'un RDV (saisie manuelle de l'agenda) : fiche, accès portail, devis, e-mail d'essai, questionnaire programmé.
+// Arrivée d'un RDV (saisie manuelle de l'agenda) : fiche, accès portail (AUCUN devis automatique), e-mail d'essai, questionnaire programmé.
 // Moteur réel de js/biomeca.js contre un faux serveur en mémoire. Données FICTIVES.
 import { describe, it, expect } from 'vitest';
 import { fonction, ligneConst, objet } from './helpers/extraire-biomeca.mjs';
@@ -14,7 +14,6 @@ const FONCTIONS = [
   '_rdvActesEligibles',
   '_rdvMotifsPropose',
   '_rdvSansEnvoi',
-  '_rdvDevis',
   '_rdvOrganiser',
   '_rdvResume',
   '_rdvTexteMail',
@@ -24,7 +23,6 @@ const FONCTIONS = [
   '_dateFr',
   '_doctolibDateFr',
   '_eurosVersCentimes',
-  '_devisAutoPlanifier',
   '_ligneBaseDocument',
   '_emetteurDepuisPraticien',
   '_patientInstantane',
@@ -36,7 +34,6 @@ const FONCTIONS = [
   '_normaliserIban',
   '_praticienDuDocument',
   '_docRequete',
-  '_devisAutoCreerUn',
 ];
 const AUJOURDHUI = '2026-10-26';
 
@@ -77,7 +74,7 @@ function monter(o = {}) {
     'const _portailAppeler = async (a, p, x) => { __srv.appels.push([a, p._cloudId]); if (__srv.creer === "echec") return { status: 500, body: { error: "x" } }; return { status: 200, body: __srv.creer === "existant" ? { ok: true, identifiant: "id1", statut: "initial", existe: true } : __srv.creer === "actif" ? { ok: true, identifiant: "id1", statut: "actif", existe: true } : { ok: true, identifiant: "id1", statut: "initial" } }; };',
     'const authFetch = __authFetch;',
     ...FONCTIONS.map(fonction),
-    `return { ${FONCTIONS.join(', ')}, AG_MOTIFS };`,
+    `return { ${FONCTIONS.join(', ')}, AG_MOTIFS, chargerActes };`,
   ].join('\n');
   const reponse = (status, data) => ({
     ok: status >= 200 && status < 300,
@@ -210,7 +207,7 @@ describe('informations obligatoires', () => {
     expect(srv.notifs[0][1].detail).toMatch(/e-mail/);
     expect(f._rdvResume(res, null)).toMatch(/RIEN n.a été envoyé/);
   });
-  it('nouveau patient SANS date de naissance : fiche créée, accès + devis + questionnaire partent, code provisoire annoncé', async () => {
+  it('nouveau patient SANS date de naissance : fiche créée, accès + questionnaire partent (pas de devis), code provisoire annoncé', async () => {
     const { f, srv } = monter({ actes: ACTES });
     const saisie = {
       nom: 'Sans',
@@ -227,7 +224,7 @@ describe('informations obligatoires', () => {
     expect(res.manque).toEqual([]);
     expect(res.sansDdn).toBe(true);
     expect(srv.appels.length).toBe(1);
-    expect(srv.docs.length).toBe(1);
+    expect(srv.docs.length).toBe(0);
     expect(srv.rpc.some((r) => r[0] === 'questionnaire_demander')).toBe(true);
     const txt = f._rdvResume(res, fiche);
     expect(txt).toMatch(/Pas de date de naissance : un code provisoire/);
@@ -251,20 +248,19 @@ describe('informations obligatoires', () => {
   });
 });
 
-describe('accès, devis, e-mail, questionnaire', () => {
-  it('RDV dans 7 jours, acte reconnu : accès + devis immédiats, e-mail unique, questionnaire visible à J-3', async () => {
+describe('accès, e-mail, questionnaire (aucun devis automatique)', () => {
+  it('RDV dans 7 jours, acte reconnu : accès + e-mail d\u2019accès seul, AUCUN devis, questionnaire visible à J-3', async () => {
     const p = fiche();
     const { f, srv } = monter({ patients: [p], actes: ACTES });
     const debut = dansJours(7);
     const res = await org(f, p, { source: 'ag:e3', debut });
     expect(res.acces).toBe('cree');
-    expect(res.devis.etat).toBe('cree');
-    expect(srv.docs.length).toBe(1);
-    expect(srv.docs[0].source_rdv).toBe('ag:e3');
-    expect(srv.partages.length).toBe(1);
+    expect(res.devis).toBeUndefined();
+    expect(srv.docs.length).toBe(0);
+    expect(srv.partages.length).toBe(0);
     expect(types(srv)).toEqual(['email_essai']);
     expect(srv.notifs.find((n) => n[0] === 'email_essai')[1]).toMatchObject({
-      mail: 'acces_devis',
+      mail: 'acces',
       patientId: 1,
     });
     expect(p.accesEnvoyeLe).toBeTruthy();
@@ -278,7 +274,7 @@ describe('accès, devis, e-mail, questionnaire', () => {
     expect(res.visibleLe).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
     const txt = f._rdvResume(res, { creee: true });
     expect(txt).toMatch(/Fiche patient créée/);
-    expect(txt).toMatch(/Devis n° D-2026-0001/);
+    expect(txt).not.toMatch(/[Dd]evis/);
     expect(txt).toMatch(/le patient le verra à partir du/);
     expect(txt).toMatch(/Aucun vrai e-mail/);
   });
@@ -289,63 +285,47 @@ describe('accès, devis, e-mail, questionnaire', () => {
     expect(res.visibleLe).toBe('');
     expect(f._rdvResume(res, null)).toMatch(/disponible tout de suite/);
   });
-  it('compte existant et identifiants déjà envoyés : pas de nouveaux identifiants, mais devis + « un devis vous attend » (Q22-1)', async () => {
+  it('compte existant et identifiants déjà envoyés : aucun e-mail, aucun devis', async () => {
     const p = fiche({ accesEnvoyeLe: '2026-10-01T00:00:00Z' });
     const { f, srv } = monter({ patients: [p], actes: ACTES, creer: 'existant' });
     const res = await org(f, p, { source: 'ag:e5' });
     expect(res.acces).toBe('existant');
-    expect(res.mail).toBe('devis');
-    expect(mails(srv)).toEqual(['devis']);
+    expect(res.mail).toBe('');
+    expect(mails(srv)).toEqual([]);
+    expect(srv.docs).toEqual([]);
     expect(srv.rpc.some((r) => r[0] === 'questionnaire_demander')).toBe(true);
   });
-  it('patient déjà actif (connecté) : aucun identifiant renvoyé', async () => {
+  it('patient déjà actif (connecté) : aucun identifiant renvoyé, aucun devis', async () => {
     const p = fiche();
     const { f, srv } = monter({ patients: [p], actes: ACTES, creer: 'actif' });
     const res = await org(f, p, { source: 'ag:e6' });
-    expect(mails(srv)).toEqual(['devis']);
-    expect(res.mail).toBe('devis');
-  });
-  it('motif non reconnu : e-mail d\u2019accès seul, notification « sans devis », questionnaire quand même', async () => {
-    const p = fiche();
-    const { f, srv } = monter({ patients: [p], actes: ACTES });
-    const res = await org(f, p, { source: 'ag:e7', motif: 'Autre chose' });
-    expect(res.devis.etat).toBe('ignore');
+    expect(mails(srv)).toEqual([]);
+    expect(res.mail).toBe('');
     expect(srv.docs).toEqual([]);
-    expect(types(srv).sort()).toEqual(['devis_auto_ignores', 'email_essai']);
-    expect(srv.notifs.find((n) => n[0] === 'email_essai')[1].mail).toBe('acces');
-    expect(res.questionnaire).toBe('programme');
-    expect(f._rdvResume(res, null)).toMatch(/Pas de devis : intitulé non reconnu/);
   });
-  it('acte personnalisé : reconnu en saisie manuelle seulement ; acte inactif jamais', async () => {
+  it('motif d\u2019un acte du catalogue (même personnalisé, saisie manuelle) : toujours aucun devis ni notification « sans devis »', async () => {
     const p = fiche();
     const m = monter({ patients: [p], actes: ACTES });
-    const res = await org(m.f, p, { source: 'ag:e8', motif: 'Bilan sur mesure' });
-    expect(res.devis.etat).toBe('cree');
-    expect(JSON.stringify(m.srv.docs[0])).toMatch(/Bilan sur mesure/);
+    await org(m.f, p, { source: 'ag:e8', motif: 'Bilan sur mesure' });
+    expect(m.srv.docs).toEqual([]);
+    expect(m.srv.notifs.map((n) => n[0])).not.toContain('devis_auto_ignores');
     const p2 = fiche({ id: 2 });
     const m2 = monter({ patients: [p2], actes: ACTES });
-    expect(
-      (await org(m2.f, p2, { source: 'ag:e9', motif: 'Bilan sur mesure', manuel: false })).devis
-        .etat
-    ).toBe('ignore');
-    const p3 = fiche({ id: 3 });
-    const m3 = monter({ patients: [p3], actes: ACTES });
-    expect((await org(m3.f, p3, { source: 'ag:e10', motif: 'Acte inactif' })).devis.etat).toBe(
-      'ignore'
-    );
+    await org(m2.f, p2, { source: 'ag:e9', motif: 'Autre chose', manuel: false });
+    expect(m2.srv.docs).toEqual([]);
+    expect(m2.srv.notifs.map((n) => n[0])).not.toContain('devis_auto_ignores');
   });
-  it('rejouer le même RDV : un seul devis, un seul questionnaire, identifiants une seule fois', async () => {
+  it('rejouer le même RDV : aucun devis, un seul questionnaire, identifiants une seule fois', async () => {
     const p = fiche();
     const { f, srv } = monter({ patients: [p], actes: ACTES });
     await org(f, p, { source: 'ag:e11' });
     srv.questionnaire = 'deja';
     srv.creer = 'existant';
     const res = await org(f, p, { source: 'ag:e11' });
-    expect(srv.docs.length).toBe(1);
-    expect(res.devis.etat).toBe('deja');
+    expect(srv.docs.length).toBe(0);
     expect(res.questionnaire).toBe('deja');
-    expect(mails(srv).filter((m) => m === 'acces_devis').length).toBe(1);
-    expect(mails(srv).filter((m) => m === 'devis').length).toBe(0);
+    expect(mails(srv).filter((m) => m === 'acces').length).toBe(1);
+    expect(mails(srv).filter((m) => m === 'devis' || m === 'acces_devis').length).toBe(0);
   });
   it('RDV déplacé : le questionnaire est replanifié avant la demande', async () => {
     const p = fiche({ accesEnvoyeLe: 'x' });
@@ -356,7 +336,7 @@ describe('accès, devis, e-mail, questionnaire', () => {
       'questionnaire_demander',
     ]);
   });
-  it('accès portail impossible : ni devis, ni e-mail, ni questionnaire', async () => {
+  it('accès portail impossible : ni e-mail, ni questionnaire', async () => {
     const p = fiche();
     const { f, srv } = monter({ patients: [p], actes: ACTES, creer: 'echec' });
     const res = await org(f, p, { source: 'ag:e13' });
@@ -378,14 +358,12 @@ describe('accès, devis, e-mail, questionnaire', () => {
     const { f } = monter({ patients: [p], actes: ACTES, questionnaire: 'panne' });
     const res = await org(f, p, { source: 'ag:e15' });
     expect(res.questionnaire).toBe('echec');
-    expect(res.devis.etat).toBe('cree');
     expect(f._rdvResume(res, null)).toMatch(/questionnaire n.a pas pu être programmé/);
   });
-  it('accès limité (abonnement) : pas de devis, le reste continue', async () => {
+  it('accès limité (abonnement) : l\u2019accès et le questionnaire continuent, jamais de devis', async () => {
     const p = fiche();
     const { f, srv } = monter({ patients: [p], actes: ACTES, accesLimite: true });
     const res = await org(f, p, { source: 'ag:e16' });
-    expect(res.devis.etat).toBe('ignore');
     expect(srv.docs).toEqual([]);
     expect(res.questionnaire).toBe('programme');
   });
@@ -463,7 +441,7 @@ describe('menu « motif de consultation »', () => {
       patients: [p],
       actes: [...ACTES, { id: 'a4', libelle: 'bilan podologique', perso: true, actif: true }],
     });
-    await org(f, p, { source: 'ag:m', motif: 'x' }); // charge les actes
+    await f.chargerActes(); // l'agenda charge les catalogue lui-même (js/biomeca.js ~3029)
     const l = f._rdvMotifsPropose();
     expect(l).toContain('Bilan sur mesure');
     expect(l).toContain('Consultation de podologie');

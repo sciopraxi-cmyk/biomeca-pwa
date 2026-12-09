@@ -4772,19 +4772,31 @@
    4,
    "summary",
    [],
-   "Le devis est-il automatique à l'import Doctolib ?"
+   "Comment faire un devis de semelles ?"
   ],
   [
    4,
    "div",
    [],
-   "Oui si l'acte est coché et que son titre est identique au motif du RDV. Le devis est créé à l'import du CSV Doctolib."
+   "Le devis est : ni l'import Doctolib ni l'ajout d'un RDV à l'agenda n'en créent. Dans l'onglet (Traitement en podopédiatrie) du bilan, cliquez : un brouillon s'ouvre dans « Devis et factures » avec l'acte de semelles déjà coché. Vous vérifiez, puis vous l'émettez."
   ],
   [
    5,
    "strong",
    [],
-   "« Devis automatique à l'import Doctolib »"
+   "toujours manuel"
+  ],
+  [
+   5,
+   "strong",
+   [],
+   "Traitements"
+  ],
+  [
+   5,
+   "strong",
+   [],
+   "🧾 Générer le devis (semelles)"
   ],
   [
    3,

@@ -5079,7 +5079,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v358';
+const APP_BUILD = 'v360';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -29339,6 +29339,10 @@ function getBilanPosturoHTML() {
           <button class="btn" id="po-3d-ouvrir" type="button" onclick="ouvrirSemelle3DPosturo()">🦶 Plan de semelles 3D</button>
         </div>
       </div>
+      <div class="devis-semelles-zone" style="margin-top:12px;">
+        <button class="btn btn-blue" type="button" id="po-devis-semelles" onclick="genererDevisSemelles()">🧾 Générer le devis (semelles)</button>
+        <div style="font-size:11px;color:var(--mut);margin-top:4px;">Ouvre un brouillon de devis dans « Devis et factures » : rien n'est émis ni envoyé tant que vous n'avez pas cliqué « Émettre ».</div>
+      </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">
         <div style="background:linear-gradient(135deg,#fff9f0,#fff3e0);border-left:4px solid #f0a500;border-radius:8px;padding:10px;">
           <div style="font-size:11px;color:var(--encours-encre);font-weight:600;margin-bottom:6px;">🧱 Matériaux</div>
@@ -33456,7 +33460,6 @@ function _validerActe(a) {
     libelle, montant_cents: montant, base_remboursable_cents: base, franchise: a?.franchise !== false,
     cotation: net(a?.cotation, 40), remboursement: net(a?.remboursement, 200), note: net(a?.note, 500),
     acte_reference: net(a?.reference, 60), regime_defaut: ['standard', 'ald', 'c2s'].includes(a?.regime) ? a.regime : null,
-    sync_doctolib: a?.sync === true,
   } };
 }
 // Actes du référentiel absents du catalogue (par code) : l'import est idempotent
@@ -33623,7 +33626,6 @@ async function enregistrerActe() {
     cotation: val('acte-cotation'), remboursement: val('acte-remboursement'), note: val('acte-note'),
     base: val('acte-base'), franchise: document.getElementById('acte-franchise')?.checked !== false,
     reference: val('acte-reference'), regime: val('acte-regime'),
-    sync: document.getElementById('acte-sync-doctolib')?.checked === true,
   });
   if (!r.ok) { alert(r.erreur); return; }
   try {
@@ -33680,7 +33682,6 @@ function modifierActe(id) {
   const fr = document.getElementById('acte-franchise'); if (fr) fr.checked = a.franchise !== false;
   _remplirCategoriesActe(a.acte_reference);
   set('acte-regime', a.regime_defaut);
-  const sy = document.getElementById('acte-sync-doctolib'); if (sy) sy.checked = a.sync_doctolib === true;
   const t = document.getElementById('acte-form-titre'); if (t) t.textContent = 'Modifier l\'acte';
   const b = document.getElementById('acte-annuler'); if (b) b.style.display = '';
   document.getElementById('acte-libelle')?.scrollIntoView({ block: 'center' });
@@ -33693,7 +33694,6 @@ function annulerEditionActe() {
   const fr = document.getElementById('acte-franchise'); if (fr) fr.checked = true;
   _remplirCategoriesActe(null);
   const rg = document.getElementById('acte-regime'); if (rg) rg.value = '';
-  const sy = document.getElementById('acte-sync-doctolib'); if (sy) sy.checked = false;
   const t = document.getElementById('acte-form-titre'); if (t) t.textContent = 'Nouvel acte personnalisé';
   const b = document.getElementById('acte-annuler'); if (b) b.style.display = 'none';
 }
@@ -34414,97 +34414,45 @@ async function emettreDocumentCourant() {
     const res = await _docRequete('rpc/emettre_document', { method: 'POST', headers: _ENTETES_JSON, body: JSON.stringify({ p_id: row.id }) });
     const emis = await res.json();
     notifierEvenement(emis.type === 'devis' ? 'devis_emis' : 'facture_editee', { detail: 'n° ' + (emis.numero || ''), patientId: currentPatient ? currentPatient.id : undefined, documentId: emis.id });
+    // E-mail d'essai « un devis vous attend » : seulement à l'émission manuelle d'un devis (plus à l'ajout du RDV).
+    if (emis.type === 'devis' && currentPatient) notifierEvenement('email_essai', { patientId: currentPatient.id, mail: 'devis', detail: 'Un devis vous attend' });
     _docEdition = null; _docApercu = false; _docVue = emis.id;
     if (typeof _portailPartagerAuto === 'function') _portailPartagerAuto('facturation', currentPatient, emis);
     await renderDocumentsPage();
   } catch (e) { alert('Émission impossible (' + e.message + '). Le brouillon est conservé.'); await renderDocumentsPage(); }
 }
-// ── Devis automatique à l'import Doctolib ──
-// Un rendez-vous FUTUR dont le « Motif du RDV » est identique (accents/casse ignorés) au titre d'un acte du
-// catalogue coché « Devis automatique » crée un devis ÉMIS (numéro continu), au montant de cet acte. Un
-// rendez-vous ne produit qu'un devis (documents_facturation.source_rdv, unique par praticien). Le tarif
-// n'est jamais rétroactif : un devis émis reste figé. Intitulé inconnu / patient introuvable / paramètres
-// manquants : rien n'est créé, une notification liste les rendez-vous.
-function _devisAutoPlanifier(rdvs, ctx) {
-  const norm = (t) => _importNormName(String(t ?? ''));
-  const parNom = new Map();
-  (ctx.actes || []).forEach((a) => { if (a && a.sync_doctolib === true && a.actif !== false && !parNom.has(norm(a.libelle))) parNom.set(norm(a.libelle), a); });
-  const deja = ctx.deja instanceof Set ? ctx.deja : new Set();
-  const creer = [], ignores = [];
-  (rdvs || []).forEach((r) => {
-    if (!r || typeof r.debut !== 'string' || r.debut.slice(0, 10) < ctx.aujourdhui || deja.has(r.id)) return;
-    const acte = parNom.get(norm(r.motif));
-    if (!acte) { ignores.push({ rdv: r, raison: 'intitulé non reconnu' }); return; }
-    const patient = r.patientId != null ? (ctx.patients || []).find((p) => p.id == r.patientId) : null;
-    if (!patient) { ignores.push({ rdv: r, raison: 'patient introuvable' }); return; }
-    // Le devis reprend l'acte tel quel (prix, cotation, base remboursable, prise en charge par défaut),
-    // comme lorsque le praticien le coche à la main dans un devis vide.
-    const lignes = [_ligneDepuisActe(acte)];
-    let regime = 'standard', tiers = false;
-    if (acte.regime_defaut && REGIMES_REMBOURSEMENT[acte.regime_defaut]) {
-      regime = acte.regime_defaut;
-      if (Number.isInteger(acte.base_remboursable_cents)) tiers = true;
-    }
-    const total = lignes.reduce((t, l) => t + l.qte * l.prix_cents, 0);
-    creer.push({ rdv: r, patient, acte, etat: { type: 'devis', pratId: _praticienParDefaut(patient)?.id ?? null, regime, lignes, tiersPayant: tiers, totalFixeCents: null, note: '', devisNumero: null }, total });
-  });
-  return { creer, ignores };
+// ── Devis manuel de semelles (bouton en fin de bilan : sport, posturo, podopédiatrie) ──
+// Plus aucun devis automatique (ni à l'import Doctolib, ni à l'ajout d'un RDV à l'agenda) : le praticien décide.
+// Le bouton ouvre un BROUILLON dans « Devis et factures » du patient courant ; rien n'est émis ni envoyé avant
+// que le praticien clique « Émettre ». Sont des semelles : actes LPP (code ou référence LPP-…) et actes dont le
+// titre contient « semelle » / « orthèse plantaire ».
+function _acteEstSemelle(a) {
+  if (!a || a.actif === false) return false;
+  if (/^LPP-/i.test(String(a.code || '')) || /^LPP-/i.test(String(a.acte_reference || ''))) return true;
+  return /semelle|orth[eè]se\s+plantaire/i.test(String(a.libelle || ''));
 }
-function _devisAutoResume(plan) {
-  const total = plan.creer.reduce((t, x) => t + x.total, 0);
-  let msg = plan.creer.length + ' devis seront créés ET émis (total ' + _centimesVersEuros(total).replace(/\u00a0/g, ' ') + '). Un devis émis ne se modifie plus : en cas d\u2019erreur, retirez-le du portail (bouton 🔑) et créez-en un autre.\n';
-  plan.creer.slice(0, 15).forEach((x) => {
-    msg += '\n• ' + _doctolibDateFr(x.rdv.debut) + ' — ' + [x.patient.prenom, x.patient.nom].filter(Boolean).join(' ') + ' — ' + x.acte.libelle + ' — ' + _centimesVersEuros(x.total).replace(/\u00a0/g, ' ');
-  });
-  if (plan.creer.length > 15) msg += '\n… et ' + (plan.creer.length - 15) + ' autre(s).';
-  if (plan.ignores.length) msg += '\n\n' + plan.ignores.length + ' rendez-vous sans devis (intitulé ou patient non reconnu, paramètres manquants) : détail dans Notifications.';
-  return msg;
-}
-async function _devisAutoCreerUn(x) {
-  const pr = _praticienDuDocument(x.etat);
-  const base = _ligneBaseDocument(x.etat, x.patient, pr);
-  const v = _validerDocument(Object.assign({}, base, { totalFixeCents: null }), true);
-  if (!v.ok) return { ok: false, raison: v.erreur };
-  let res;
-  try {
-    res = await authFetch(SUPA_URL + '/rest/v1/documents_facturation', { method: 'POST', headers: _ENTETES_JSON, body: JSON.stringify(Object.assign({}, base, { source_rdv: String(x.rdv.id).slice(0, 80) })) });
-  } catch (e) { return { ok: false, raison: 'réseau' }; }
-  if (res.status === 409) return { ok: true, dejaFait: true };
-  if (!res.ok) return { ok: false, raison: 'enregistrement refusé (' + res.status + ')' };
-  const rows = await res.json();
-  const row = Array.isArray(rows) ? rows[0] : rows;
-  try {
-    const r2 = await _docRequete('rpc/emettre_document', { method: 'POST', headers: _ENTETES_JSON, body: JSON.stringify({ p_id: row.id }) });
-    const emis = await r2.json();
-    notifierEvenement('devis_emis', { detail: 'n° ' + (emis.numero || ''), patientId: x.patient.id, documentId: emis.id });
-    if (typeof _portailPartagerAuto === 'function') _portailPartagerAuto('facturation', x.patient, emis);
-    return { ok: true, numero: emis.numero };
-  } catch (e) { return { ok: false, raison: 'brouillon créé mais non émis (' + e.message + ')' }; }
-}
-async function _devisAutoApresImport(ajoutes) {
-  if (globalThis?._modeConsultation || !_accessPermetCreationDocument()) return;
-  if (typeof _horsConnexion === 'function' && _horsConnexion()) return;
-  await chargerActes();
-  if (!_actesCache.some((a) => a.sync_doctolib === true)) return;
-  const rd = await _docRequete('documents_facturation?select=source_rdv&source_rdv=not.is.null');
-  const deja = new Set((await rd.json()).map((d) => d.source_rdv));
-  const stock = _doctolibStock();
-  const plan = _devisAutoPlanifier(stock.rdv, { actes: _actesCache, patients, deja, aujourdhui: _todayISO() });
-  const nouveaux = new Set((ajoutes || []).map((r) => r.id));
-  const aSignaler = plan.ignores.filter((i) => nouveaux.has(i.rdv.id));
-  if (!plan.creer.length && !aSignaler.length) return;
-  let faits = [], echecs = [];
-  if (plan.creer.length && confirm(_devisAutoResume(Object.assign({}, plan, { ignores: aSignaler })))) {
-    for (const x of plan.creer) {
-      const r = await _devisAutoCreerUn(x);
-      if (r.ok) { if (!r.dejaFait) faits.push(x); } else echecs.push({ rdv: x.rdv, raison: r.raison });
-    }
+async function genererDevisSemelles() {
+  if (!currentPatient) { alert('Ouvrez d\u2019abord la fiche d\u2019un patient.'); return; }
+  if (!_accessPermetCreationDocument()) { showAccessRestrictedModal('create_document'); return; }
+  try { await chargerActes(); } catch (_e) { /* la page Documents réaffichera l'erreur */ }
+  const semelles = (Array.isArray(_actesCache) ? _actesCache : []).filter(_acteEstSemelle);
+  nav('pg-documents');
+  nouveauDocument('devis');
+  if (!_docEdition) return;
+  // Message affiché par l'éditeur (reste après chaque réaffichage de la page).
+  _docEdition.infoSemelles = semelles.length === 1
+    ? 'Brouillon de devis semelles : l\u2019acte « ' + semelles[0].libelle + ' » est déjà coché. Vérifiez, puis « Émettre » (rien n\u2019est envoyé avant).'
+    : semelles.length > 1
+      ? 'Brouillon de devis semelles : cochez l\u2019acte voulu parmi les actes de semelles (LPP) du catalogue. Rien n\u2019est envoyé avant « Émettre ».'
+      : 'Brouillon de devis : aucun acte de semelles dans votre catalogue (Paramètres facturation). Cochez ou saisissez les lignes voulues.';
+  await renderDocumentsPage();
+  if (semelles.length === 1 && _docEdition && !_docEdition.lignes.length) {
+    basculerActeDocument(semelles[0].id, true);
+    // La case du catalogue reflète la ligne ajoutée (l'éditeur était déjà affiché).
+    document.querySelectorAll('#doc-editeur .doc-acte input[type="checkbox"]').forEach((c) => {
+      if (String(c.getAttribute('onchange') || '').indexOf(semelles[0].id) !== -1) c.checked = true;
+    });
   }
-  const aNotifier = aSignaler.concat(echecs);
-  if (aNotifier.length) {
-    notifierEvenement('devis_auto_ignores', { detail: aNotifier.length + ' rendez-vous sans devis', rdv: aNotifier.map((i) => Object.assign({}, i.rdv, { raison: i.raison })) });
-  }
-  if (faits.length || echecs.length) alert('✅ ' + faits.length + ' devis créé(s) et émis.' + (echecs.length ? '\n⚠️ ' + echecs.length + ' non créé(s) : voir Notifications.' : ''));
 }
 async function supprimerBrouillonDocument() {
   const id = _docEdition?.id;
@@ -34644,6 +34592,8 @@ function _htmlDocumentEmis(d) {
   }
   return h + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">' +
     '<button class="btn" style="' + _CSS_BTN + '" onclick="imprimerDocument(\'' + _escHtml(d.id) + '\')">🖨 Imprimer</button>' +
+    '<button class="btn" style="' + _CSS_BTN + '" onclick="imprimerDocument(\'' + _escHtml(d.id) + '\', true)" title="Ouvre la fenêtre d\u2019impression : choisissez « Enregistrer au format PDF » comme destination">📄 PDF</button>' +
+    (d.type === 'devis' ? '<button class="btn" style="' + _CSS_BTN + '" onclick="envoyerDevisMail(\'' + _escHtml(d.id) + '\')" title="Ouvre votre messagerie avec le message prérempli">✉️ Envoyer par mail</button>' : '') +
     '<button class="btn" style="' + _CSS_BTN + '" onclick="fermerDocument()">← Retour à la liste</button></div></div>';
 }
 // Aperçu du brouillon : ce que le patient recevra, avec ce qui manque encore pour émettre.
@@ -34669,8 +34619,13 @@ function fermerApercuDocument() { _docApercu = false; renderDocumentsPage(); }
 // Page d'impression d'un document ÉMIS : le MÊME corps que l'écran, sur fond blanc, avec ses
 // propres couleurs (l'iframe d'impression n'hérite pas des variables du thème). Le titre sert
 // de nom de fichier lors d'un « Enregistrer en PDF ».
-function _htmlPageImpressionDocument(d) {
-  const titre = (d.type === 'devis' ? 'Devis ' : 'Facture ') + (d.numero || '');
+// Nom proposé par le navigateur à « Enregistrer au format PDF » : titre de la page imprimée.
+function _nomFichierDocument(d) {
+  const nom = String(d?.patient?.nom ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return (d?.type === 'devis' ? 'Devis-' : 'Facture-') + String(d?.numero ?? '').replace(/[^A-Za-z0-9-]/g, '') + (nom ? '-' + nom : '');
+}
+function _htmlPageImpressionDocument(d, pdf) {
+  const titre = pdf ? _nomFichierDocument(d) : (d.type === 'devis' ? 'Devis ' : 'Facture ') + (d.numero || '');
   return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>' + _escHtml(titre) + '</title><style>' +
     ':root{--bord:#d1d5db;--mut:#4b5563;--txt:#111827;--dim:#6b7280;--red:#b91c1c;--green:#15803d;--blue:#175FA8}' +
     '@page{size:A4;margin:14mm}' +
@@ -34679,7 +34634,7 @@ function _htmlPageImpressionDocument(d) {
     'table{border-collapse:collapse;width:100%}tr{page-break-inside:avoid}' +
     '</style></head><body>' + _htmlCorpsDocument(d, false) + (d.type === 'devis' ? _htmlBlocSignature(_docSignatures[d.numero]) + (_renonciations[d.id] ? _htmlBlocRenonciation(_renonciations[d.id]) : '') : '') + '</div></body></html>';
 }
-function imprimerDocument(id) {
+function imprimerDocument(id, pdf) {
   const d = _docListe.find((x) => x.id === id && x.statut === 'emis');
   if (!d) return;
   // Aucune garde d'abonnement : un document émis se récupère et s'imprime toujours.
@@ -34690,11 +34645,29 @@ function imprimerDocument(id) {
   iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:none;';
   document.body.appendChild(iframe);
   const idoc = iframe.contentDocument || iframe.contentWindow.document;
-  idoc.open(); idoc.write(_htmlPageImpressionDocument(d)); idoc.close();
+  idoc.open(); idoc.write(_htmlPageImpressionDocument(d, pdf === true)); idoc.close();
   setTimeout(function() {
     try { iframe.contentWindow.focus(); iframe.contentWindow.print(); }
     catch (_e) { alert('Impression impossible. Réessayez ou utilisez Cmd/Ctrl+P.'); }
   }, 300);
+}
+// E-mail du devis : ouvre le client de messagerie du praticien (mailto), sans pièce jointe — le patient lit et
+// signe le devis dans « Mes documents » de son espace. Rien n'est envoyé par Verticy.
+function _urlMailDevis(d, p) {
+  const mail = String(p?.email ?? '').trim();
+  if (!mail) return null;
+  const e = d?.emetteur || {};
+  const sig = [[e.nom, e.titre].filter(Boolean).join(' — '), e.cabinet, e.adresse, e.tel ? 'Tél : ' + e.tel : '', e.email].filter(Boolean).join('\n');
+  const corps = 'Bonjour' + (p.prenom ? ' ' + p.prenom : '') + ',\n\nVotre devis n° ' + (d.numero || '') + ' est disponible dans « Mes documents » de votre espace patient : vous pouvez le lire et le signer en ligne.\n\nN\u2019hésitez pas à me contacter pour toute question.\n\nCordialement,' + (sig ? '\n' + sig : '');
+  return 'mailto:' + encodeURIComponent(mail) + '?subject=' + encodeURIComponent('Votre devis n° ' + (d.numero || '')) + '&body=' + encodeURIComponent(corps);
+}
+function envoyerDevisMail(id) {
+  const d = _docListe.find((x) => x.id === id && x.statut === 'emis' && x.type === 'devis');
+  if (!d) return;
+  const url = _urlMailDevis(d, currentPatient);
+  if (!url) { alert('Aucune adresse e-mail n\u2019est renseignée pour ce patient. Ajoutez-la dans la fiche patient (Modifier), puis réessayez.'); return; }
+  const a = document.createElement('a');
+  a.href = url; a.click();
 }
 // Compte « bloqué » (essai expiré sans paiement) : il ne voit plus l'application, mais ses
 // documents DÉJÀ ÉMIS restent récupérables et imprimables. Liste de tous les documents émis
@@ -34771,6 +34744,7 @@ function _htmlEditeurDocument() {
     '<span style="white-space:nowrap;">' + _eur(a.montant_cents) + '</span></label>').join('');
   return '<div class="card" id="doc-editeur" style="padding:16px;">' +
     '<div class="stitle">' + (e.type === 'devis' ? 'Devis' : 'Facture') + (e.id ? ' (brouillon)' : ' (nouveau)') + (e.devisNumero ? ' — selon devis ' + _escHtml(e.devisNumero) : '') + '</div>' +
+    (e.infoSemelles ? '<div id="doc-semelles-info" style="font-size:12px;color:var(--mut);margin-bottom:8px;">' + _escHtml(e.infoSemelles) + '</div>' : '') +
     '<div class="g2"><div><div style="font-size:10px;color:var(--mut);margin-bottom:3px;">Praticien émetteur</div><select class="inp" onchange="modifierChampDocument(\'prat\', this.value)"><option value="">— Choisir —</option>' + pratOpts + '</select></div>' +
     '<div><div style="font-size:10px;color:var(--mut);margin-bottom:3px;">Prise en charge</div><select class="inp" id="doc-regime" onchange="modifierChampDocument(\'regime\', this.value)">' + regOpts + '</select></div></div>' +
     '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:12px;"><input type="checkbox" id="doc-tiers-payant"' + (e.tiersPayant ? ' checked' : '') + ' onchange="modifierChampDocument(\'tiers\', this.checked)"/> <span><b>Tiers payant</b> — la Sécurité sociale vous règle directement sa part (télétransmission) : le document n\'indique que le montant à payer par le patient.</span></label>' +
@@ -37112,7 +37086,7 @@ const _FAQ_DATA = [
       { q: 'Comment créer un devis ou une facture ?', a: "Sélectionnez un patient dans la liste, puis <strong>🧾 Devis et factures</strong> → <strong>+ Nouveau devis</strong> (ou Nouvelle facture). Ajoutez des lignes depuis votre catalogue d'actes, ou saisissez un montant libre. Le brouillon est modifiable tant qu'il n'est pas émis." },
       { q: 'Comment sont numérotés les devis et factures ?', a: "À l'émission, le numéro <strong>D-AAAA-NNNN</strong> (devis) ou <strong>F-AAAA-NNNN</strong> (facture) est attribué automatiquement par la base, sans trou dans la séquence. Le document devient alors figé." },
       { q: 'Comment paramétrer mes actes et mes tarifs ?', a: "<strong>🧾 Paramètres facturation</strong> : créez vos actes personnalisés (titre, montant sans TVA, cotation). Importez le référentiel POD/AMP. Les montants sont modifiables (les tarifs conventionnels changent par avenant)." },
-      { q: 'Le devis est-il automatique à l\'import Doctolib ?', a: "Oui si l'acte est coché <strong>« Devis automatique à l'import Doctolib »</strong> et que son titre est identique au motif du RDV. Le devis est créé à l'import du CSV Doctolib." },
+      { q: 'Comment faire un devis de semelles ?', a: "Le devis est <strong>toujours manuel</strong> : ni l'import Doctolib ni l'ajout d'un RDV à l'agenda n'en créent. Dans l'onglet <strong>Traitements</strong> (Traitement en podopédiatrie) du bilan, cliquez <strong>🧾 Générer le devis (semelles)</strong> : un brouillon s'ouvre dans « Devis et factures » avec l'acte de semelles déjà coché. Vous vérifiez, puis vous l'émettez." },
     ],
   },
   {
@@ -37567,8 +37541,6 @@ function _lancerImportDoctolib(text) {
   }
   _agRafraichirDoctolib();
   notifierEvenement('import_doctolib', { detail: ajoutes.length + ' nouveau(x) sur ' + res.rdv.length + ' rendez-vous', rdv: ajoutes });
-  // Devis automatique : après l'enregistrement de l'import, jamais bloquant pour lui.
-  if (typeof _devisAutoApresImport === 'function') _devisAutoApresImport(ajoutes).catch((e) => console.warn('[devis auto]', e && e.message));
 }
 function importDoctolibAgendaCSV(input) {
   const file = input.files && input.files[0];
@@ -39337,7 +39309,7 @@ async function _rdvRpc(nom, corps) {
     return { ok: false, status: 0, valeur: null, message: 'reseau' };
   }
 }
-// Actes proposés comme motif et reconnus pour le devis : « Synchronisation Doctolib » cochée, ou acte personnalisé du praticien (saisie manuelle).
+// Actes proposés comme motif de l'agenda : « Synchronisation Doctolib » cochée, ou acte personnalisé du praticien (saisie manuelle). Ne crée aucun devis.
 function _rdvActesEligibles(manuel) {
   return (Array.isArray(_actesCache) ? _actesCache : [])
     .filter((a) => a && a.actif !== false && (a.sync_doctolib === true || (manuel && a.perso === true)))
@@ -39357,31 +39329,9 @@ function _rdvMotifsPropose() {
 function _rdvSansEnvoi(o, p, detail, raison) {
   notifierEvenement('rdv_sans_envoi', { patientId: p ? p.id : undefined, detail: detail, rdv: [{ id: o.source, debut: String(o.debut || '').slice(0, 16), motif: o.motif, raison: raison }] });
 }
-// Devis immédiat : { etat: 'cree' | 'deja' | 'ignore' | 'passe' | 'echec', numero?, raison? }
-async function _rdvDevis(o, p) {
-  if (!_accessPermetCreationDocument()) return { etat: 'ignore', raison: 'accès limité' };
-  try {
-    await chargerActes();
-    const plan = _devisAutoPlanifier([{ id: o.source, debut: o.debut, motif: o.motif, patientId: p.id }], { actes: _rdvActesEligibles(!!o.manuel), patients: patients, deja: new Set(), aujourdhui: _todayISO() });
-    if (plan.ignores.length) {
-      const raison = plan.ignores[0].raison;
-      notifierEvenement('devis_auto_ignores', { patientId: p.id, detail: '1 rendez-vous sans devis', rdv: [{ id: o.source, debut: String(o.debut || '').slice(0, 16), motif: o.motif, raison: raison }] });
-      return { etat: 'ignore', raison: raison };
-    }
-    if (!plan.creer.length) return { etat: 'passe' };
-    const r = await _devisAutoCreerUn(plan.creer[0]);
-    if (!r.ok) {
-      notifierEvenement('devis_auto_ignores', { patientId: p.id, detail: '1 rendez-vous sans devis', rdv: [{ id: o.source, debut: String(o.debut || '').slice(0, 16), motif: o.motif, raison: r.raison }] });
-      return { etat: 'echec', raison: r.raison };
-    }
-    return r.dejaFait ? { etat: 'deja' } : { etat: 'cree', numero: r.numero };
-  } catch (_e) {
-    return { etat: 'echec', raison: 'réseau' };
-  }
-}
 // Cœur du dispositif. o = { source, debut (date-heure locale « AAAA-MM-JJTHH:MM »), motif, patient (fiche), manuel, modif }.
 async function _rdvOrganiser(o) {
-  const res = { patient: o.patient || null, sansDdn: false, manque: [], acces: '', devis: { etat: '' }, mail: '', questionnaire: '', visibleLe: '', erreurs: [] };
+  const res = { patient: o.patient || null, sansDdn: false, manque: [], acces: '', mail: '', questionnaire: '', visibleLe: '', erreurs: [] };
   const p = o.patient;
   const s = o.saisie || {};
   const manque = p ? _rdvManque({ nom: p.nom, prenom: p.prenom, ddn: p.ddn, email: p.email }) : _rdvManque(s);
@@ -39413,16 +39363,11 @@ async function _rdvOrganiser(o) {
   const jamaisConnecte = r.body.statut === 'initial';
   res.sansDdn = !_rdvTexte(p.ddn);
   res.acces = r.body.existe ? 'existant' : 'cree';
-  res.devis = await _rdvDevis(o, p);
-  const devisCree = res.devis.etat === 'cree';
   if (jamaisConnecte && !p.accesEnvoyeLe) {
-    notifierEvenement('email_essai', { patientId: p.id, mail: devisCree ? 'acces_devis' : 'acces', detail: devisCree ? 'Identifiants + devis disponible' : 'Identifiants d\u2019accès' });
+    notifierEvenement('email_essai', { patientId: p.id, mail: 'acces', detail: 'Identifiants d\u2019accès' });
     p.accesEnvoyeLe = new Date().toISOString();
     try { savePatients(); } catch (_e) { /* repris au prochain enregistrement */ }
     res.mail = 'acces';
-  } else if (devisCree) {
-    notifierEvenement('email_essai', { patientId: p.id, mail: 'devis', detail: 'Un devis vous attend' });
-    res.mail = 'devis';
   }
   const iso = new Date(o.debut).toISOString();
   if (o.modif) await _rdvRpc('questionnaire_replanifier', { p_source: o.source, p_rdv: iso });
@@ -39447,16 +39392,9 @@ function _rdvResume(res, fiche) {
   if (res.acces) {
     l.push(res.acces === 'cree' ? '• Accès portail créé.' : '• Accès portail déjà existant.');
     if (res.sansDdn) l.push('• Pas de date de naissance : un code provisoire a été généré pour la 1re connexion. Vous le retrouvez sous la clé 🔑 de la fiche.');
-    if (res.mail === 'acces') l.push('• Identifiants + information devis : e-mail généré en boîte d\u2019essai (Notifications).');
-    else if (res.mail === 'devis') l.push('• E-mail « un devis vous attend » généré en boîte d\u2019essai (Notifications).');
+    if (res.mail === 'acces') l.push('• Identifiants d\u2019accès : e-mail généré en boîte d\u2019essai (Notifications).');
     else l.push('• Pas de nouveaux identifiants (déjà envoyés ou déjà utilisés).');
   }
-  const d = res.devis || {};
-  if (d.etat === 'cree') l.push('• Devis ' + (d.numero ? 'n° ' + d.numero + ' ' : '') + 'émis et partagé avec le patient.');
-  else if (d.etat === 'deja') l.push('• Devis déjà créé pour ce rendez-vous.');
-  else if (d.etat === 'ignore') l.push('• Pas de devis : ' + (d.raison || 'motif non reconnu') + ' (voir Notifications).');
-  else if (d.etat === 'passe') l.push('• Pas de devis : rendez-vous passé.');
-  else if (d.etat === 'echec') l.push('• ⚠️ Devis non créé (' + (d.raison || 'erreur') + ') : voir Notifications.');
   if (res.questionnaire === 'programme') l.push(res.visibleLe ? '• Questionnaire programmé : le patient le verra à partir du ' + res.visibleLe + '.' : '• Questionnaire disponible tout de suite pour le patient.');
   else if (res.questionnaire === 'deja') l.push('• Un questionnaire est déjà en cours pour ce patient : rien de nouveau.');
   else if (res.questionnaire === 'passe') l.push('• Pas de questionnaire : rendez-vous passé.');
