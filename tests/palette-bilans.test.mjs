@@ -521,6 +521,7 @@ const PAGES_CLAIRES = [
   'pg-actes', // facturation, étape 1 : page ajoutée en clair d'emblée
   'pg-documents', // facturation, étape 2b-1 : idem
   'pg-ordonnances', // ordonnances du podologue : idem
+  'pg-comptabilite', // comptabilité : idem
   'pg-sterilisation', // traçabilité de stérilisation : idem
   'pg-notifications', // centre de notifications : idem
   'pg-exercices', // bibliothèque d'exercices : idem
