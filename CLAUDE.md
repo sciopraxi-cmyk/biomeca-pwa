@@ -836,6 +836,8 @@ registrePratId, note}`). Aucune table, aucun réseau, aucun envoi (HDS non migr�
 
 ## Devis automatique, catalogue par praticien, carte Ostéopathie, état de publication — acquis (PR #326 à #329)
 
+> **OBSOLÈTE (PR #374, v360)** : le devis automatique à l'import Doctolib décrit ci-dessous a été supprimé (voir la section « Devis manuel des semelles »). Seuls restent valables le catalogue par praticien, le bouton « Supprimer » des actes personnalisés et le piège du trigger.
+
 - **Devis automatique à l'import Doctolib (PR #329)** : `_devisAutoApresImport`, appelé par `_lancerImportDoctolib`. Tout RDV À VENIR dont
   le motif est égal (accents et casse ignorés) au titre d'un acte du catalogue coché « Devis automatique à l'import Doctolib »
   (`sync_doctolib`, actif) crée ET émet un devis, après un récapitulatif avec confirmation. Le devis reprend l'acte TEL QUEL (prix,
@@ -1133,8 +1135,28 @@ et podopédiatrie (PR #363). Le scan n'est **jamais conservé** : le bilan enreg
   la variable `_renonciations`.
 - **Vérifié** sur base réelle avec patient fictif (captures portail, liste, « Voir », impression, notification). Service workers
   `biomeca-v358`.
-- **Pas fait** : PDF et e-mail du devis ; devis manuel réservé aux semelles (le devis automatique Doctolib existe toujours).
 - **À faire avant le réel** : faire valider par un juriste la formule de renonciation et sa valeur de preuve.
+
+## Devis manuel des semelles — acquis (PR #374)
+
+- **Devis uniquement manuel, réservé aux semelles.** Bouton « 🧾 Générer le devis (semelles) » sous le plan de semelles 3D, onglet
+  Traitements des trois bilans (sport, posturo, podopédiatrie ; ids `sp-`, `po-`, `podo-devis-semelles`). Il ouvre un BROUILLON dans
+  Devis et factures (`genererDevisSemelles`) : rien n'est émis ni envoyé avant « Émettre ». Est « semelle » (`_acteEstSemelle`) un acte
+  LPP (code ou `acte_reference` `LPP-…`) ou dont le titre contient semelle / orthèse plantaire. Un acte : coché d'office ; plusieurs : le
+  praticien choisit ; aucun : message.
+- **Devis automatique supprimé** : `_devisAuto*`, `_rdvDevis`, case `acte-sync-doctolib`, entrée de FAQ. L'import Doctolib et l'agenda ne
+  créent plus aucun devis. Conservés (sans usage) : colonne `source_rdv`, table `devis_auto_parametres`, notification `devis_auto_ignores`
+  (anciennes entrées), devis déjà créés. Le mail d'accès au portail ne parle plus de devis ; le mail d'essai « Un devis vous attend » part
+  seulement à l'émission manuelle (`emettreDocumentCourant`).
+- **PDF et e-mail** : « 📄 PDF » sur devis et facture émis (même page A4 que l'impression, titre de page = nom de fichier, via
+  `imprimerDocument(id, true)`, aucune bibliothèque PDF) ; « ✉️ Envoyer par mail » sur le devis (`mailto` sans pièce jointe, renvoie au
+  portail ; `_urlMailDevis`, `envoyerDevisMail`). Le passage facture non acquittée → acquittée existait déjà (règlement).
+- **Pièges de tests** : un bouton ajouté dans un bilan change trois goldens (`structure-bilan-posturo-268`, `structure-pedicurie-podo-268`,
+  `structure-fenetres-268` si la FAQ change) : régénérer UNE clé à la fois, jamais le fichier entier. Retirer un champ de `_validerActe`
+  impose de l'ôter du test d'égalité profonde de la facturation. Pour ouvrir le brouillon en test : `nouveauDocument`, `renderDocumentsPage`,
+  puis `basculerActeDocument` et cocher la case DOM.
+- **Vérifié** : trois bilans en navigateur avec patient fictif, CI verte. Service workers `biomeca-v360`.
+- **À faire avant le réel** : validation juridique de la formule de renonciation (délai de 15 jours) et du devis.
 
 ## Fin de tâche : mise à jour de la documentation
 
