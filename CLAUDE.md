@@ -1174,6 +1174,26 @@ et podopédiatrie (PR #363). Le scan n'est **jamais conservé** : le bilan enreg
   `PAGES_CLAIRES` de `tests/palette-bilans.test.mjs` ; fonctions `_compta*` testées par extraction (`tests/comptabilite.test.mjs`).
 - **Vérifié** : CI verte, suite complète 2378 tests. Service worker `biomeca-v361`.
 
+## Mise en service et abonnements Stripe — acquis (PR #378 ; branches Stripe/landing non fusionnées)
+
+- **Règle commerciale** : plus de licence à 299 €. Mensuel = « mise en service » ponctuelle de 150 € dans le même lien de paiement que la
+  formule (payée UNE seule fois) ; annuel = mise en service offerte. Un client qui se résilie puis revient, ou change de formule dans le
+  logiciel, utilise les liens « sans mise en service » (`sansLicence` de `prepare-module-change`).
+- **Webhook** : `stripe-webhook` reconnaît la formule par l'identifiant du PRODUIT de la ligne (`PRODUCT_MAP`, ordre Essentiel, Sport, Duo,
+  Duo Sport, Intégral), jamais par `price_…` ; tout abonnement payé met `licence_payee` à `true` (la mise en service n'est plus un critère
+  d'accès). Retirer une ligne d'un lien sans adapter le webhook = client qui paie mais reste bloqué.
+- **Affichage** : un abonné qui paie pendant son essai n'a plus le bandeau d'essai (`userData.formule` prime sur `trial_start`) ;
+  `_libelleFormuleAbonne` affiche la formule en clair. Landing et fenêtre de formule (`msRenderCards`) annoncent les mêmes montants :
+  ne jamais afficher un prix qui diverge des liens de paiement.
+- **Pièges** : l'« annuel » est facturé PAR MOIS (engagement 12 mois), pas en un paiement annuel ; l'identifiant de produit/tarif se
+  copie-colle, jamais à la lecture d'une capture (l / I) ; les liens et produits `test_` ne partent JAMAIS en production (branche
+  préfixée « TEST, ne pas fusionner ») ; les clés Stripe vivent seulement dans les secrets Supabase, jamais dans le dépôt ni dans un
+  échange ; le portail client Stripe (`_stripePortalUrl`) doit pointer vers le compte de production.
+- **Pas fait** : bascule vers le compte Stripe de production (liens, produits, webhook, secrets) ; archivage de l'ancienne licence ;
+  validation juridique de la renonciation et du devis avant le premier client réel.
+- **Vérifié** : tests par extraction (`tests/stripe-mise-en-service.test.mjs`, `tests/landing-mise-en-service.test.mjs`,
+  `tests/affichage-abonne-apres-paiement.test.mjs`) ; paiements, résiliation et réabonnement rejoués en mode test.
+
 ## Fin de tâche : mise à jour de la documentation
 
 À **chaque fin de tâche** (ou lot de tâches), mettre à jour **CLAUDE.md** (règles et
