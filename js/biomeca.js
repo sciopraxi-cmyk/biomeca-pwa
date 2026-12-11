@@ -490,7 +490,8 @@ function handleRecoveryToken() {
   if (!hash || hash.indexOf('access_token=') === -1) return false;
   var params = new URLSearchParams(hash.substring(1)); // strip leading '#'
   var type = params.get('type');
-  if (type !== 'recovery') return false;
+  // 'invite' : lien d'invitation d'un cabinet (la personne choisit son mot de passe, même écran que la réinitialisation).
+  if (type !== 'recovery' && type !== 'invite') return false;
   var token = params.get('access_token');
   if (!token) return false;
   _recoveryToken = token;
@@ -502,6 +503,10 @@ function handleRecoveryToken() {
   var resetForm = document.getElementById('pwa-reset-password-form');
   if (loginForm) loginForm.style.display = 'none';
   if (resetForm) resetForm.style.display = 'block';
+  if (type === 'invite' && resetForm) {
+    var titre = resetForm.querySelector('div[style*="font-size:16px"]');
+    if (titre) titre.textContent = 'Choisissez votre mot de passe';
+  }
   return true;
 }
 
@@ -669,6 +674,9 @@ async function fetchUserDataAtLogin() {
 
 // ─── Après login réussi ───
 async function onPwaLoginSuccess() {
+  // Cabinet de groupe : un accès fermé par le propriétaire n'ouvre pas l'application (message dédié, jamais
+  // « mot de passe incorrect »). Panne réseau = on laisse passer. Compte sans cabinet = aucun effet.
+  if (typeof cabinetVerifierAcces === 'function' && !(await cabinetVerifierAcces())) return;
   // Reset guard data race (task #64) — si l'user fait logout puis re-login
   // rapidement, _dataLoaded pourrait être relicat true de la session précédente.
   _dataLoaded = false;
@@ -1749,6 +1757,8 @@ function showMonCompte() {
   document.getElementById('mc-cabinet').innerHTML = cabinet ?
     '<div>🏥 ' + cabinet + '</div>' :
     '<div style="color:var(--mut);font-size:12px;">Aucun cabinet renseigné</div>';
+  // Cabinet de groupe (js/cabinet.js) : bloc « Mon cabinet », seulement pour un compte lié à un cabinet.
+  if (typeof cabinetRendreBloc === 'function') cabinetRendreBloc();
 }
 
 // Bloc inséré par le script (jamais écrit dans le HTML : la structure de « Mon compte » est
@@ -5080,7 +5090,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v364';
+const APP_BUILD = 'v365';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');

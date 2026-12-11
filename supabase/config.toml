@@ -419,3 +419,9 @@ entrypoint = "./functions/stripe-webhook/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/stripe-webhook/*.html" ]
+
+[functions.cabinet-membres]
+enabled = true
+# Le JWT du praticien est vérifié dans index.ts (comme start-trial / admin-users) ;
+# la base applique ensuite « propriétaire seul » via les fonctions SQL du cabinet.
+verify_jwt = false

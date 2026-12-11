@@ -38,7 +38,7 @@ export default [
     },
   },
 
-  // js/landing.js, js/biomeca.js, js/storage.js et js/admin.js : scripts
+  // js/landing.js, js/cabinet.js, js/biomeca.js, js/storage.js et js/admin.js : scripts
   // classiques chargés via <script src>, partageant des globals entre fichiers
   // (SUPA_URL, authFetch, pwaUser, etc.). On rétrograde no-unused-vars, no-undef
   // et no-empty pour éviter de faire exploser la CI sur ces globals inter-fichiers
@@ -47,6 +47,7 @@ export default [
     files: [
       'js/landing.js',
       'js/landing-fonctions.js',
+      'js/cabinet.js',
       'js/biomeca.js',
       'js/storage.js',
       'js/admin.js',
