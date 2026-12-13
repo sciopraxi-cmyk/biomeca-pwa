@@ -11,6 +11,10 @@
 // Ne PAS lire la clé depuis un secret ou depuis le dépôt local : ça reviendrait
 // à tester une autre clé que celle réellement servie aux utilisateurs.
 //
+// Hôte de l'API : lu dans le bundle servi (const SUPA_URL), comme le navigateur, donc le contrôle suit
+// la migration (Supabase → API Clever Cloud) sans modification. Surcharges possibles pour un essai :
+// PROD_CHECK_BUNDLE_URL (bundle à lire) et PROD_CHECK_API_URL (hôte forcé, prioritaire sur le bundle).
+//
 // Invocation : node scripts/check-prod-auth.mjs
 // Environnement requis : PROD_CHECK_EMAIL, PROD_CHECK_PASSWORD (secrets GitHub
 // Actions en CI, ou export manuel pour lancer en local).
@@ -18,8 +22,7 @@
 
 import { fileURLToPath } from 'node:url';
 
-const BUNDLE_URL = 'https://sciopraxi-cmyk.github.io/biomeca-pwa/js/biomeca.js';
-const SUPA_URL = 'https://tzivizoacdyopwfzerrb.supabase.co';
+const BUNDLE_URL_DEFAUT = 'https://sciopraxi-cmyk.github.io/biomeca-pwa/js/biomeca.js';
 
 // Fonction pure exportée pour les tests Vitest. La regex tolère guillemets
 // simples ou doubles et un espacement libre autour du = (`const SUPA_KEY='xxx'`
@@ -35,16 +38,28 @@ export function extractSupaKey(bundleSource) {
   return match[1];
 }
 
-async function fetchBundle() {
-  const res = await fetch(BUNDLE_URL);
+// Hôte de l'API tel que le bundle le donne au navigateur. Refuse un hôte vide ou sans http(s) ;
+// retire les « / » finaux pour que `${url}/auth/v1/...` reste correct.
+export function extractSupaUrl(bundleSource) {
+  const match = /const\s+SUPA_URL\s*=\s*['"]([^'"]+)['"]/.exec(String(bundleSource || ''));
+  if (!match || !/^https?:\/\/[^/\s]+/.test(match[1])) {
+    throw new Error(
+      "SUPA_URL introuvable ou invalide dans le bundle prod (regex `const SUPA_URL = 'https://...'` sans match)"
+    );
+  }
+  return match[1].replace(/\/+$/, '');
+}
+
+async function fetchBundle(bundleUrl) {
+  const res = await fetch(bundleUrl);
   if (res.status !== 200) {
-    throw new Error(`Bundle prod inaccessible : HTTP ${res.status} sur ${BUNDLE_URL}`);
+    throw new Error(`Bundle prod inaccessible : HTTP ${res.status} sur ${bundleUrl}`);
   }
   return res.text();
 }
 
-async function attemptLogin(apikey, email, password) {
-  const res = await fetch(`${SUPA_URL}/auth/v1/token?grant_type=password`, {
+async function attemptLogin(apiUrl, apikey, email, password) {
+  const res = await fetch(`${apiUrl}/auth/v1/token?grant_type=password`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -79,11 +94,13 @@ async function main() {
     );
   }
   console.log('[prod-healthcheck] Fetch bundle prod...');
-  const bundle = await fetchBundle();
+  const bundle = await fetchBundle(process.env.PROD_CHECK_BUNDLE_URL || BUNDLE_URL_DEFAUT);
   console.log('[prod-healthcheck] Extraction SUPA_KEY du bundle...');
   const apikey = extractSupaKey(bundle);
-  console.log('[prod-healthcheck] Login prod avec la clé du bundle...');
-  await attemptLogin(apikey, email, password);
+  const apiUrl =
+    (process.env.PROD_CHECK_API_URL || '').replace(/\/+$/, '') || extractSupaUrl(bundle);
+  console.log("[prod-healthcheck] Login prod avec la clé et l'hôte du bundle...");
+  await attemptLogin(apiUrl, apikey, email, password);
   console.log('[prod-healthcheck] ✓ Login prod OK.');
 }
 

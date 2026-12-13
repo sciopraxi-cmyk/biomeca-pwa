@@ -3,7 +3,7 @@
 // ══════════════════════════════════════════════════════
 // SUPABASE AUTH — BioMéca PWA
 // ══════════════════════════════════════════════════════
-const SUPA_URL = 'https://tzivizoacdyopwfzerrb.supabase.co';
+const SUPA_URL = 'https://api.verticy.invalid';
 const SUPA_KEY = 'sb_publishable_aE4_BZYwz6bGGvby4XXAgw_k8ULnrYh';
 
 // #229-C — Email admin fonctionnel de Verticy (bascule sciopraxi@gmail.com →

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { extractSupaKey } from '../scripts/check-prod-auth.mjs';
+import { extractSupaKey, extractSupaUrl } from '../scripts/check-prod-auth.mjs';
 
 // Fixture au format RÉEL de la clé prod : sb_publishable_* (nouveau format
 // Supabase). Chronologie : rotation eyJ→sb_publishable_* le 28/04/2026 suite
@@ -71,5 +71,22 @@ describe('extractSupaKey', () => {
     const srcJwt = `const SUPA_KEY = '${FAKE_KEY_JWT}';`;
     expect(extractSupaKey(srcPub)).toBe(FAKE_KEY_PUB);
     expect(extractSupaKey(srcJwt)).toBe(FAKE_KEY_JWT);
+  });
+});
+
+describe('extractSupaUrl (hôte de l’API lu dans le bundle, suit la migration)', () => {
+  it("extrait l'hôte, guillemets simples ou doubles, sans « / » final", () => {
+    expect(extractSupaUrl("const SUPA_URL = 'https://api.exemple.fr';")).toBe(
+      'https://api.exemple.fr'
+    );
+    expect(extractSupaUrl('const SUPA_URL="https://api.exemple.fr/";')).toBe(
+      'https://api.exemple.fr'
+    );
+  });
+
+  it('refuse un hôte absent, vide ou sans http(s)', () => {
+    expect(() => extractSupaUrl('const AUTRE = 1;')).toThrow(/SUPA_URL/);
+    expect(() => extractSupaUrl("const SUPA_URL = '';")).toThrow(/SUPA_URL/);
+    expect(() => extractSupaUrl("const SUPA_URL = 'api.exemple.fr';")).toThrow(/SUPA_URL/);
   });
 });

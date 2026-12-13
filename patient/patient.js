@@ -60,7 +60,7 @@ import {
   valeursDepart,
 } from './questionnaire-modele.mjs';
 
-const SUPA_URL = 'https://tzivizoacdyopwfzerrb.supabase.co';
+const SUPA_URL = 'https://api.verticy.invalid';
 // Clé publique (anon / publishable) : la même que l'application praticien, protégée par la RLS.
 const SUPA_KEY = 'sb_publishable_aE4_BZYwz6bGGvby4XXAgw_k8ULnrYh';
 const CLE_SESSION = 'verticy-patient-session';

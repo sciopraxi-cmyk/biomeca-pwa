@@ -143,7 +143,7 @@ self.addEventListener('fetch', event => {
   }
 
   // ─── 2. Supabase : network-first cache-fallback (GET uniquement), bypass pour mutations ───
-  if (url.hostname.endsWith('.supabase.co') || url.hostname.endsWith('.supabase.in')) {
+  if (url.hostname === 'api.verticy.invalid' || url.hostname.endsWith('.supabase.co') || url.hostname.endsWith('.supabase.in')) {
     if (req.method !== 'GET') {
       return; // POST/PATCH/DELETE/PUT → bypass strict
     }

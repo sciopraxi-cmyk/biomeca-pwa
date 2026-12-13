@@ -62,7 +62,7 @@ describe('pickCacheStrategy — bypass Stripe', () => {
 describe('pickCacheStrategy — Supabase', () => {
   it('GET REST et auth → bypass (jamais de réponse périmée hors connexion)', () => {
     for (const chemin of ['/rest/v1/user_data', '/auth/v1/user']) {
-      const url = new URL('https://tzivizoacdyopwfzerrb.supabase.co' + chemin);
+      const url = new URL('https://api.verticy.invalid' + chemin);
       expect(
         pickCacheStrategy({ url, method: 'GET', swOrigin: LOCAL_ORIGIN, basePath: LOCAL_BASE })
       ).toBe('bypass');
@@ -70,14 +70,14 @@ describe('pickCacheStrategy — Supabase', () => {
   });
 
   it('GET Storage (photos par URL signée) → networkFirst, lisibles hors connexion', () => {
-    const url = new URL('https://tzivizoacdyopwfzerrb.supabase.co/storage/v1/object/sign/b/x.jpg');
+    const url = new URL('https://api.verticy.invalid/storage/v1/object/sign/b/x.jpg');
     expect(
       pickCacheStrategy({ url, method: 'GET', swOrigin: LOCAL_ORIGIN, basePath: LOCAL_BASE })
     ).toBe('networkFirst');
   });
 
   it("POST/PATCH/DELETE → bypass (aucune mise en cache d'une mutation)", () => {
-    const url = new URL('https://tzivizoacdyopwfzerrb.supabase.co/rest/v1/user_data');
+    const url = new URL('https://api.verticy.invalid/rest/v1/user_data');
     for (const method of ['POST', 'PATCH', 'DELETE', 'PUT']) {
       expect(pickCacheStrategy({ url, method, swOrigin: LOCAL_ORIGIN, basePath: LOCAL_BASE })).toBe(
         'bypass'

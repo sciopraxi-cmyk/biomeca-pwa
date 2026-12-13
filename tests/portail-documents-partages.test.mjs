@@ -95,7 +95,7 @@ describe('patient — sécurité de l’affichage des documents', () => {
     expect(csp).toMatch(/script-src 'self'(;|$)/);
     expect(csp).not.toMatch(/script-src[^;]*unsafe/);
     expect(csp).toMatch(/img-src 'self' data:/);
-    expect(csp).toMatch(/connect-src 'self' https:\/\/tzivizoacdyopwfzerrb\.supabase\.co/);
+    expect(csp).toMatch(/connect-src 'self' https:\/\/api\.verticy\.invalid/);
     // le style en ligne n'est admis que pour le rendu des documents du praticien (cadre sans script)
     expect(csp).toMatch(/style-src 'self' 'unsafe-inline'/);
     expect(html).not.toMatch(/<script(?![^>]*src=)[^>]*>/);
