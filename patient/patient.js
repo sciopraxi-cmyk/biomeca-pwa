@@ -1031,14 +1031,63 @@ async function chargerValidations() {
 // Exercices validés automatiquement par le chrono (jour|séance|rang).
 let exosValides = new Set();
 const exosEnAttente = new Map(); // envois à refaire (réseau coupé) : clé → { jour, seance, exo }
+// L'attente est aussi gardée sur l'appareil, rangée PAR PATIENT (identifiant du jeton) : un rechargement hors ligne ne la perd pas,
+// et un autre patient connecté sur le même appareil ne peut ni la lire ni l'envoyer.
+const CLE_EXOS_ATTENTE = 'verticy-patient-exos-attente';
+function patientDuJeton() {
+  try {
+    const s = lireSession();
+    const charge = JSON.parse(
+      atob(s.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))
+    );
+    return charge.sub || null;
+  } catch {
+    return null;
+  }
+}
+function lireAttenteStockee() {
+  try {
+    return JSON.parse(localStorage.getItem(CLE_EXOS_ATTENTE) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+function sauverAttente() {
+  const sub = patientDuJeton();
+  if (!sub || APERCU) return;
+  try {
+    const tout = lireAttenteStockee();
+    if (exosEnAttente.size) tout[sub] = [...exosEnAttente.values()];
+    else delete tout[sub];
+    if (Object.keys(tout).length) localStorage.setItem(CLE_EXOS_ATTENTE, JSON.stringify(tout));
+    else localStorage.removeItem(CLE_EXOS_ATTENTE);
+  } catch {
+    /* stockage indisponible : l'attente reste en mémoire */
+  }
+}
+function restaurerAttente() {
+  const sub = patientDuJeton();
+  if (!sub || APERCU) return;
+  for (const a of lireAttenteStockee()[sub] || [])
+    if (a && a.jour && a.seance !== undefined && a.exo !== undefined)
+      exosEnAttente.set(cleExo(a.jour, a.seance, a.exo), {
+        jour: a.jour,
+        seance: a.seance,
+        exo: a.exo,
+      });
+}
 async function chargerExosValides() {
   const r = await appelAuth(
     '/rest/v1/programme_exos_valides?select=jour,seance_id,exo' +
       (APERCU ? '&patient_id=eq.' + APERCU : '')
   );
+  restaurerAttente();
   if (!r || !r.ok) return undefined;
   try {
-    return indexerExos(await r.json());
+    const set = indexerExos(await r.json());
+    for (const k of exosEnAttente.keys()) set.add(k); // validé à l'écran, envoi encore en attente
+    renvoyerExosEnAttente();
+    return set;
   } catch {
     return undefined;
   }
@@ -1409,7 +1458,18 @@ async function envoyerExo(jour, seance, exo) {
   else if (r)
     exosEnAttente.delete(cle); // refus du serveur : inutile de réessayer
   else exosEnAttente.set(cle, { jour, seance, exo }); // pas de réseau : on réessaiera
+  sauverAttente();
 }
+// Renvoie les validations d'exercices restées en attente (réseau coupé) : au retour du réseau, à l'ouverture de l'écran,
+// avant la validation de la séance et à chaque nouvelle validation. Sans effet s'il n'y a rien en attente.
+function renvoyerExosEnAttente() {
+  restaurerAttente();
+  if (APERCU || !exosEnAttente.size) return Promise.resolve();
+  return Promise.all([...exosEnAttente.values()].map((a) => envoyerExo(a.jour, a.seance, a.exo)));
+}
+window.addEventListener('online', () => {
+  renvoyerExosEnAttente();
+});
 const exosEssai = new Set(); // jour hors aujourd'hui : « Fait (essai) » à l'écran seulement, rien n'est enregistré
 function validerExo(i) {
   if (!programme) return;
@@ -1426,7 +1486,7 @@ function validerExo(i) {
   exosValides.add(cle); // tout de suite à l'écran ; l'envoi suit
   majBadgesExos();
   envoyerExo(jour.date, seance.id, i);
-  for (const a of [...exosEnAttente.values()]) envoyerExo(a.jour, a.seance, a.exo);
+  renvoyerExosEnAttente();
 }
 // « J'ai fait cet exercice sans chrono » : valide l'exercice affiché ; si c'était le dernier manquant, la séance se valide.
 function validerExoSansChrono(i) {
@@ -1605,6 +1665,7 @@ async function validerSeance() {
   const commentaire = $('validation-commentaire').value.trim();
   bouton.disabled = true;
   afficherErreur('erreur-validation', '');
+  await renvoyerExosEnAttente(); // les exercices validés hors ligne partent avant la séance
   const r = await appelAuth('/rest/v1/rpc/programme_seance_valider', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
