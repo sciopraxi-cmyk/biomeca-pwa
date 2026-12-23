@@ -855,8 +855,7 @@ registrePratId, note}`). Aucune table, aucun réseau, aucun envoi (HDS non migr�
 - **Catalogue PAR PRATICIEN** (décision) : actes et tarifs rangés par compte (RLS `user_id`), chacun les siens. Les sous-comptes
   titulaire / assistant / remplaçant ne sont PAS construits. L'import range aujourd'hui tout sous `praticiens[0]` : il faudra
   rapprocher chaque agenda Doctolib (colonne « agenda » du CSV) du bon praticien.
-- **Carte Ostéopathie (PR #327)** : cinquième carte de l'écran des bilans, « Bientôt disponible » (bouton désactivé, aucun bilan
-  associé). Grille de 5 colonnes (2 sous 900 px). Variables `--osteo-vif` / `--osteo-encre` réservées à ce thème turquoise ; le
+- **Carte Ostéopathie (PR #327)** : OBSOLÈTE pour le bouton (désormais actif, voir « Bilan ostéopathie — lot O1 » plus bas) ; cinquième carte de l'écran des bilans (au départ « Bientôt disponible »). Grille de 5 colonnes (2 sous 900 px). Variables `--osteo-vif` / `--osteo-encre` réservées à ce thème turquoise ; le
   posturo passe en vert foncé (`--posturo-encre`), rapport posturo compris. Tests figés à connaître : `fenetres-claires-268` (structure
   des fenêtres), `palette-bilans` (comptes de `var()` par famille, aucune couleur hexadécimale dans la zone des bilans),
   `bilan-posturo-clair-268` (inventaire des couleurs en dur).
@@ -1193,6 +1192,29 @@ et podopédiatrie (PR #363). Le scan n'est **jamais conservé** : le bilan enreg
   validation juridique de la renonciation et du devis avant le premier client réel.
 - **Vérifié** : tests par extraction (`tests/stripe-mise-en-service.test.mjs`, `tests/landing-mise-en-service.test.mjs`,
   `tests/affichage-abonne-apres-paiement.test.mjs`) ; paiements, résiliation et réabonnement rejoués en mode test.
+
+## Bilan ostéopathie, lot O1 — acquis (PR #380)
+
+- **Contenu** : carte Ostéopathie active (Initial / Contrôle, mêmes garde d'abonnement que les autres bilans, pas de garde de module),
+  bandeau « en cours » (Continuer / Abandonner / Finaliser), archives « Ostéo Initial / Contrôle N » (Ouvrir, ✕), 9 onglets dont 3
+  fonctionnels : 1 Accueil (âge d'après la fiche, rappels légaux, consentement, mineur, nourrisson < 6 mois, avis cervical),
+  2 Anamnèse, 3 Drapeaux (rouges dont 5 « à évaluer en priorité », jaunes, orange, bleus, noirs, STarT Back). Onglets 4 à 9 : « pas
+  encore disponible ».
+- **Architecture** : `js/bilan-osteo.js` (script classique chargé APRÈS `js/biomeca.js`, partage ses globales) ; logique pure en tête
+  (`_osteo*`), puis gabarit, puis cycle de vie (`creerBilanOsteo`, `ouvrirBilanOsteo`, `finalizeBilanOsteo`, `saveOsteoBilan`…).
+  Données dans le blob patient : `bilanDataOsteo`, `bilansOsteo[]`, `currentBilanOsteoSousType`. Pas de copie dans la table
+  normalisée `bilans` (son CHECK sur `module` exige un SQL).
+- **Garde-fous** : `saveOsteoBilan` refuse d'écrire tant que le DOM n'est pas chargé et en mode consultation ; sauvegarde automatique
+  1 s, capture avant de quitter, verrouillage d'inactivité ; aucun dialogue bloquant à l'ouverture.
+- **Pièges** : une nouvelle ligne de liste de bilan doit recevoir sa classe propre dans les TROIS règles de taille du thème clair
+  (`.bl-ligne`, `.bl-ligne button:not(.bl-x)`, `.bl-ligne > span`), sinon elle s'affiche plus petite ; `npx prettier --write` sur un
+  chemin explicite IGNORE `.prettierignore` (ne jamais le passer sur `js/biomeca.js` ni `css/biomeca.css`) ; un nouveau bilan impose
+  d'ajuster `palette-bilans` (comptes `var()`, `PAGES_CLAIRES`) et `fenetres-claires-268` ; bloc CSS neuf avant la première
+  « Refonte premium » ; Chromium laisse des fichiers `core.*` à supprimer après un E2E.
+- **Pas fait** : onglets 4 à 9, schéma corporel, FABQ / CSI / Örebro, rapport et courrier, signature du consentement, dictée,
+  publication au portail. **À régler avant la production** : l'usage commercial du texte du questionnaire STarT Back exige l'accord
+  de son titulaire (version française non modifiable) ; à défaut, vider `OSTEO_SBT_TEXTES`.
+- **Vérifié** : CI verte, suite complète 2428 tests, E2E ostéo 2/2. Service worker `biomeca-v368`.
 
 ## Fin de tâche : mise à jour de la documentation
 
