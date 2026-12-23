@@ -85,20 +85,24 @@ const HEX_RED = '#f04060';
 // Aperçu du portail (v219) : le bouton « 👁 » voisin de 🔑 fait de même (+1 --mut, +1 --card, +1 --bord :
 // total 106 → 109).
 // Carte Ostéopathie : +1 osteo-encre, mut, bord, dim ; posturo : Initial et pastille passent sur --posturo-encre.
+// Lot O1 du bilan ostéo (22/12/2026) : la carte Ostéopathie devient active (deux boutons, bandeau « en cours »,
+// liste d'archives) et perd son bouton désactivé « Bientôt disponible » (--bord, --dim). Variations mesurées,
+// toutes dues à ce lot : --osteo-* 1→9, --dim 4→3, --bord 12→11, --card 12→13, --mut 18→19, --txt 9→11,
+// --encours 4→5, --encours-* 4→5, --danger-* 4→5. Total 112→125. Aucune autre famille ne bouge.
 const COMPTES_ATTENDUS = {
   '--posturo-*': 11,
-  '--osteo-*': 1,
+  '--osteo-*': 9,
   '--sport-*': 11,
-  '--mut': 18,
-  '--txt': 9,
+  '--mut': 19,
+  '--txt': 11,
   '--pedicurie-*': 11,
   '--podo-*': 11,
-  '--card': 12,
-  '--bord': 12,
-  '--encours-*': 4,
-  '--encours': 4,
-  '--danger-*': 4,
-  '--dim': 4,
+  '--card': 13,
+  '--bord': 11,
+  '--encours-*': 5,
+  '--encours': 5,
+  '--danger-*': 5,
+  '--dim': 3,
 };
 
 // #258 — le bloc ENCRES, valeurs exactes. Les quatre premières familles sont
@@ -512,6 +516,7 @@ const JS_ENTIER = readFileSync(join(RACINE, 'js/biomeca.js'), 'utf8');
 // #258 l'avait scopée par identifiant, ce lot la migre vers le même
 // mécanisme que les six autres.
 const PAGES_CLAIRES = [
+  'pg-osteo', // bilan ostéopathie, lot O1 : page ajoutée en clair d'emblée
   'pg-sport',
   'pg-posturo',
   'pg-params',

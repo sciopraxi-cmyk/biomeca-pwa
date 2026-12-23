@@ -3433,6 +3433,18 @@
   <button class="vig-modal-x" onclick="fermerVignette()" aria-label="Fermer">×</button>
 </div>
 
+<div class="page page-claire" id="pg-osteo">
+  <div class="osteo-page">
+    <div class="osteo-haut">
+      <button class="osteo-retour" onclick="nav('pg-patients')">← Patients</button>
+      <h2 class="osteo-h2">🤲 Bilan Ostéopathie</h2>
+    </div>
+    <div id="osteo-patient-info" class="osteo-entete">Aucun patient sélectionné</div>
+    <div id="osteo-onglets" class="osteo-onglets" role="tablist" aria-label="Sections du bilan ostéopathique"></div>
+    <div id="osteo-corps"></div>
+  </div>
+</div>
+
 <div class="page page-claire" id="pg-params">
   <div style="padding:16px 20px;max-width:700px;margin:0 auto;">
     <h2 style="font-size:18px;color:var(--blue);margin-bottom:16px;">⚙️ Paramètres</h2>
@@ -6010,6 +6022,7 @@
 </div>
 
 <script src="js/biomeca.js"></script>
+<script src="js/bilan-osteo.js"></script>
 <script src="js/storage.js"></script>
 <script src="js/admin.js"></script>
 
