@@ -152,8 +152,8 @@ test.describe('Bilan ostéopathie O1', () => {
     await capture(page, '4-drapeaux');
 
     // Onglet pas encore livré.
-    await page.click('#osteo-onglet-4');
-    await expect(page.locator('#osec-4')).toContainText('pas encore disponible');
+    await page.click('#osteo-onglet-5');
+    await expect(page.locator('#osec-5')).toContainText('pas encore disponible');
     await capture(page, '5-onglet-a-venir');
 
     // Retour à la liste (capture avant de quitter) puis bandeau « en cours ».
@@ -213,7 +213,7 @@ test.describe('Bilan ostéopathie O1', () => {
     await creerPatient(page, nom);
     await carteOsteo(page, nom).getByRole('button', { name: 'Initial' }).click();
     await expect(page.locator('#pg-osteo')).toBeVisible();
-    for (const i of [0, 1, 2, 4]) {
+    for (const i of [0, 1, 2, 5]) {
       await page.click(`#osteo-onglet-${i}`);
       await page.waitForTimeout(100);
       const debord = await page.evaluate(

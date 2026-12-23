@@ -49,6 +49,7 @@ export default [
       'js/landing-fonctions.js',
       'js/biomeca.js',
       'js/bilan-osteo.js',
+      'js/bilan-osteo-examen.js',
       'js/storage.js',
       'js/admin.js',
     ],

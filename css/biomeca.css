@@ -1885,6 +1885,19 @@ textarea.osteo-inp { line-height:1.5; resize:vertical; }
 .osteo-sbt-ligne { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; padding:8px 0; border-bottom:1px solid var(--bord); }
 .osteo-sbt-n { font-size:13px; font-weight:600; color:var(--txt); min-width:160px; }
 .osteo-sbt-n small { font-weight:400; color:var(--mut); }
+.osteo-region { border:1px solid var(--bord); border-radius:12px; padding:0 14px; margin-bottom:10px; background:var(--card); }
+.osteo-region > summary { cursor:pointer; font-weight:700; font-size:14px; color:var(--osteo-encre); padding:12px 0; min-height:44px; box-sizing:border-box; display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.osteo-region[open] > summary { border-bottom:1px solid var(--bord); margin-bottom:6px; }
+.osteo-region[open] { padding-bottom:12px; }
+.osteo-test { padding:8px 0; border-bottom:1px solid var(--bord); }
+.osteo-test-n { font-size:13px; font-weight:600; color:var(--txt); margin-bottom:6px; }
+.osteo-test-n small { font-weight:400; color:var(--mut); }
+.osteo-test-c { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
+.osteo-test-c .osteo-inp { width:auto; flex:1 1 160px; min-width:0; }
+.osteo-test-c .osteo-angle { flex:0 0 96px; }
+.osteo-test-c .osteo-fin { flex:0 0 140px; }
+.osteo-mini { font-size:11px; color:var(--mut); }
+.osteo-pr { display:inline-block; font-size:10.5px; font-weight:700; color:var(--mut); border:1px solid var(--bord); border-radius:6px; padding:0 6px; white-space:nowrap; }
 @media (max-width:700px) {
   .osteo-page { padding:14px 12px 32px; }
   .osteo-onglets { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scroll-snap-type:x proximity; padding-bottom:10px; }
