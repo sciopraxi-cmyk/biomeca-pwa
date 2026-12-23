@@ -1,3 +1,4 @@
+/* global saveOsteoBilan, _osteoOuvrirPage, _osteoADuContenu, _osteoMajAffichages, currentOpenedBilanOsteoIdx:writable -- js/bilan-osteo.js (chargé après ce fichier) */
 
 
 // ══════════════════════════════════════════════════════
@@ -3567,6 +3568,7 @@ function applyReadOnlyUI(level) {
     '[onclick*="creerBilanPosturo"]',
     '[onclick*="creerBilanPedicurie"]', // #121 Phase 0 — cohérent avec posturo/sport pour gate abonnement.
     '[onclick*="creerBilanPodopediatrie"]', // #140 Phase 0 — même gate abonnement + gate module (canPodopedia).
+    '[onclick*="creerBilanOsteo"]', // Bilan ostéo O1 — même gate abonnement (inclus dans chaque formule : pas de gate module).
   ];
   // #260 — boutons d'impression : désactivés seulement si l'accès est bloqué.
   const impressions = [
@@ -4766,6 +4768,7 @@ async function _renvoyerApresReconnexion() {
     else if (id === 'pg-bilan-posturo' && typeof savePosturoBilan === 'function') await savePosturoBilan(true);
     else if (id === 'pg-pedicurie' && typeof savePedicurieBilan === 'function') await savePedicurieBilan(true);
     else if (id === 'pg-podopediatrie' && typeof savePodopediatrieBilan === 'function') await savePodopediatrieBilan(true);
+    else if (id === 'pg-osteo' && typeof saveOsteoBilan === 'function') saveOsteoBilan(true);
     await _envoyerPhotosEnAttente(); // toutes les photos en attente, quelle que soit la page ouverte
     const k = _scopedKey('bm4-nonsync');
     if (k && localStorage.getItem(k)) {
@@ -4944,6 +4947,7 @@ async function _lockSession() {
     // #277 — la Podopédiatrie manquait : un verrouillage sur son bilan ne
     // sauvegardait rien de la saisie en cours.
     else if (activeId === 'pg-podopediatrie' && typeof savePodopediatrieBilan === 'function') savePodopediatrieBilan(true);
+    else if (activeId === 'pg-osteo' && typeof saveOsteoBilan === 'function') saveOsteoBilan(true);
   } catch (e) { /* priorité verrouillage — on ne bloque pas sur un save qui casse */ }
   sessionStorage.setItem('locked_by_idle', '1');
   sessionStorage.setItem('skip_logout_confirm', '1');
@@ -5080,7 +5084,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v364';
+const APP_BUILD = 'v368';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -5835,6 +5839,8 @@ function nav(id) {
     else if (_leavingId === 'pg-pedicurie' && typeof savePedicurieBilan === 'function') savePedicurieBilan(true);
     // #140 Phase 0 — miroir podopédiatrie (savePodopediatrieBilan non async).
     else if (_leavingId === 'pg-podopediatrie' && typeof savePodopediatrieBilan === 'function') savePodopediatrieBilan(true);
+    // Bilan ostéo O1 — capture-avant-quitter (saisie synchrone, sans rapport).
+    else if (_leavingId === 'pg-osteo' && typeof saveOsteoBilan === 'function') saveOsteoBilan(true);
     // #279 étape 4 — quitter la capture écrit le test en cours SANS attendre,
     // y compris vers le rapport : le déclencheur est la navigation.
     else if (_leavingId === 'pg-capture') _ecrireBrouillonMaintenant();
@@ -5862,7 +5868,7 @@ function nav(id) {
   const map = {
     'pg-patients':'tn-patients',
     'pg-praticiens':'tn-praticiens','pg-params':'tn-params','pg-actes':'tn-facturation','pg-comptabilite':'tn-comptabilite','pg-exercices':'tn-exercices','pg-documents':'tn-patients','pg-ordonnances':'tn-patients','pg-sterilisation':'tn-sterilisation','pg-notifications':'tn-notifications',
-    'pg-sport':'tn-patients','pg-posturo':'tn-patients',
+    'pg-sport':'tn-patients','pg-posturo':'tn-patients','pg-osteo':'tn-patients',
     'pg-agenda':'tn-agenda'
   };
   if (map[id]) { const b=document.getElementById(map[id]); if(b) b.classList.add('act'); }
@@ -5924,10 +5930,11 @@ function nav(id) {
     // #204 — injection 🎤 sur les champs libres (miroir pédicurie, idempotent).
     if(typeof _injectPodopediatrieMicButtons === 'function') setTimeout(_injectPodopediatrieMicButtons, 50);
   }
+  if(id === 'pg-osteo' && typeof _osteoOuvrirPage === 'function') _osteoOuvrirPage();
   // Bandeau d'en-tête uniformisé sur les 3 bilans + landing pg-sport.
   // setTimeout pour laisser le markup du posturo (injecté dynamiquement) se
   // créer avant la mise à jour.
-  if(id==='pg-bilan' || id==='pg-bilan-posturo' || id==='pg-pedicurie' || id==='pg-sport' || id==='pg-podopediatrie') {
+  if(id==='pg-bilan' || id==='pg-bilan-posturo' || id==='pg-pedicurie' || id==='pg-sport' || id==='pg-podopediatrie' || id==='pg-osteo') {
     setTimeout(_updateBilanHeaders, 60);
   }
   if(id === 'pg-bilan-posturo') {
@@ -6499,6 +6506,7 @@ function _countDataUnits(arr) {
   let n = arr.length;
   for (const p of arr) {
     n += (p.bilansSport?.length || 0) + (p.bilansPosturo?.length || 0) + (p.bilansPedicurie?.length || 0) + (p.bilansPodopediatrie?.length || 0);
+    n += p.bilansOsteo?.length || 0; // bilan ostéo O1 : une archive supprimée sans geste volontaire doit alerter
     n += countBd(p.bilanData) + countBd(p.bilanDataPosturo) + countBd(p.bilanDataPedicurie) + countBd(p.bilanDataPodopediatrie);
     (p.bilansSport || []).forEach(b => { n += countBd(b.bilanData); });
     (p.bilansPosturo || []).forEach(b => { n += countBd(b.bilanDataPosturo); });
@@ -7116,6 +7124,10 @@ function _bilanHeaderText(kind){
       label = 'Podopédiatrie ' + (p.currentBilanPodopediatrieSousType==='controle'?'Contrôle':'Initial') + _per + ' (en cours)';
     }
     else label = 'Bilan podopédiatrie';
+  } else if(kind==='osteo'){
+    if(typeof currentOpenedBilanOsteoIdx!=='undefined' && currentOpenedBilanOsteoIdx!=null && p.bilansOsteo && p.bilansOsteo[currentOpenedBilanOsteoIdx]) label = p.bilansOsteo[currentOpenedBilanOsteoIdx].label;
+    else if(p.currentBilanOsteoSousType) label = 'Ostéo ' + (p.currentBilanOsteoSousType==='controle'?'Contrôle':'Initial') + ' (en cours)';
+    else label = 'Bilan ostéopathie';
   }
   return nom + (label ? '  —  ' + label : '');
 }
@@ -7125,6 +7137,7 @@ function _updateBilanHeaders(){
   var po = document.getElementById('bilan-header-posturo'); if(po) po.textContent = _bilanHeaderText('posturo');
   var pe = document.getElementById('pedicurie-patient-info'); if(pe) pe.textContent = _bilanHeaderText('pedicurie');
   var pd = document.getElementById('podopediatrie-patient-info'); if(pd) pd.textContent = _bilanHeaderText('podopediatrie');
+  var os = document.getElementById('osteo-patient-info'); if(os) os.textContent = _bilanHeaderText('osteo');
 }
 
 function selectPatient(p) {
@@ -7132,6 +7145,7 @@ function selectPatient(p) {
   currentOpenedBilanPosturoIdx = null;
   currentOpenedBilanPedicurieIdx = null;
   currentOpenedBilanPodopediatrieIdx = null; // #140 Phase 0
+  if (typeof currentOpenedBilanOsteoIdx !== 'undefined') currentOpenedBilanOsteoIdx = null; // bilan ostéo O1
   currentPatient = p;
   const init = ((p.prenom||'?')[0]+(p.nom||'?')[0]).toUpperCase();
   if(document.getElementById('tb-av')) document.getElementById('tb-av').textContent = init;
@@ -7582,8 +7596,8 @@ function renderPatientList() {
         </div>
       </div>`;
 
-    // Ostéopathie — carte « Bientôt disponible » : aucun bouton actif, aucun
-    // bilan associé (module à venir). Titre en encre, comme les quatre autres.
+    // Ostéopathie — bilan O1 : carte active (Initial / Contrôle). Inclus dans chaque formule :
+    // aucun gate module, seul le gate abonnement (accessLevel) s'applique, côté creerBilanOsteo.
     const modOsteo = `
       <div class="bl-carte">
         <img src="assets/bilans/illus-osteopathie.jpg" alt="" style="display:block;width:100%;height:auto;">
@@ -7591,16 +7605,46 @@ function renderPatientList() {
           <div style="font-size:14px;font-weight:700;color:var(--osteo-encre);line-height:1.25;">Ostéopathie</div>
           <div style="font-size:11px;color:var(--mut);margin-top:4px;flex:1;">Équilibrer · Soulager · Restaurer</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:11px;">
-            <button disabled style="border:none;padding:8px 0;border-radius:7px;font-size:11.5px;font-weight:700;cursor:not-allowed;background:var(--bord);color:var(--dim);grid-column:1/-1;">Bientôt disponible</button>
+            <button onclick="creerBilanOsteo(${i},'initial')" style="border:none;padding:8px 0;border-radius:7px;font-size:11.5px;font-weight:700;cursor:pointer;background:var(--osteo-encre);color:#fff;">Initial</button>
+            <button onclick="creerBilanOsteo(${i},'controle')" style="padding:8px 0;border-radius:7px;font-size:11.5px;font-weight:700;cursor:pointer;background:var(--card);color:var(--osteo-encre);border:1.5px solid var(--osteo-encre);">Contrôle</button>
           </div>
         </div>
       </div>`;
 
+    // Bilan ostéo O1 — bandeau « en cours » et liste des archives (miroir podopédiatrie).
+    const hasBilanOsteoEnCours = p.currentBilanOsteoSousType != null;
+    const bilansOsteo = p.bilansOsteo || [];
+    const typeOsteoLabel = p.currentBilanOsteoSousType === 'controle' ? 'de Contrôle' : 'Initial';
+    const sousLibelleOsteo = (typeof _osteoADuContenu === 'function' && _osteoADuContenu(p.bilanDataOsteo)) ? 'saisie clinique en cours' : 'aucune donnée encore saisie';
+    const bilanOsteoEnCoursHtml = hasBilanOsteoEnCours ? `
+      <div style="margin-top:12px;">
+        <div style="font-size:10px;font-weight:700;color:var(--encours-encre);letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;">⏳ Bilan ostéopathie en cours</div>
+        <div class="bl-ligne bl-encours" style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:9px;margin-bottom:5px;">
+          <div style="width:7px;height:7px;border-radius:50%;background:var(--encours);flex-shrink:0;"></div>
+          <span style="font-size:12px;color:var(--txt);flex:1;">Bilan ${typeOsteoLabel} · ${sousLibelleOsteo}</span>
+          <button onclick="ouvrirBilanOsteo(${i},null)" style="border:none;padding:6px 11px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;background:var(--osteo-encre);color:#fff;">📝 Continuer</button>
+          <button onclick="abandonnerBilanOsteo(${i})" style="border:none;padding:6px 11px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;background:var(--danger-actif);color:#fff;">🗑️ Abandonner</button>
+          <button onclick="finalizeBilanOsteo(${i})" style="border:none;padding:6px 11px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;background:var(--osteo-encre);color:#fff;">✓ Finaliser</button>
+        </div>
+      </div>` : '';
+    const bilansOsteoHtml = bilansOsteo.length ? `
+      <div style="margin-top:14px;">
+        <div style="font-size:10px;font-weight:700;color:var(--osteo-encre);letter-spacing:1px;text-transform:uppercase;margin-bottom:8px;">Bilans ostéopathie</div>
+        ${bilansOsteo.map((b,bi) => `
+        <div class="osteo-ligne-archive" style="display:flex;align-items:center;gap:11px;padding:10px 13px;border-radius:10px;margin-bottom:6px;">
+          <div style="width:7px;height:7px;border-radius:50%;background:var(--osteo-vif);flex-shrink:0;"></div>
+          <span style="font-size:12.5px;color:var(--txt);flex:1;">${_escHtml(b.label)}</span>
+          <span style="font-size:11px;color:var(--mut);margin-right:6px;">${_escHtml(b.date)}</span>
+          <button onclick="ouvrirBilanOsteo(${i},${bi})" style="border:none;padding:6px 13px;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;background:var(--osteo-encre);color:#fff;">Ouvrir</button>
+          <button onclick="supprimerBilanOsteo(${i},${bi})" class="bl-x" style="font-size:12px;padding:4px 7px;">✕</button>
+        </div>`).join('')}
+      </div>` : '';
+
     // #121 Phase 0 / #140 Phase 0 — Coin arrondi du header : actif si UN
     // bandeau « en cours » OU UNE liste d'archives est présent, peu importe
     // le type (sport/posturo/pédicurie/podopédiatrie).
-    const _hasAnyExpandedBilan = hasBilanEnCours || hasBilanPosturoEnCours || hasBilanPedicurieEnCours || hasBilanPodopediatrieEnCours
-      || bilansSport.length || bilansPosturo.length || bilansPedicurie.length || bilansPodopediatrie.length;
+    const _hasAnyExpandedBilan = hasBilanEnCours || hasBilanPosturoEnCours || hasBilanPedicurieEnCours || hasBilanPodopediatrieEnCours || hasBilanOsteoEnCours
+      || bilansSport.length || bilansPosturo.length || bilansPedicurie.length || bilansPodopediatrie.length || bilansOsteo.length;
     return `
     <div style="margin-bottom:11px;">
       <div style="display:flex;align-items:center;gap:14px;padding:14px 16px;background:var(--card);border:1px solid var(--bord);border-radius:${_hasAnyExpandedBilan?'12px 12px 0 0':'12px'};">
@@ -7622,7 +7666,7 @@ function renderPatientList() {
         <div class="bl-grid" style="margin-bottom:${_hasAnyExpandedBilan?'4px':'0'};">
           ${modPosturo}${modSport}${modPedicurie}${modPodo}${modOsteo}
         </div>
-        ${bilanEnCoursHtml}${bilanPosturoEnCoursHtml}${bilanPedicurieEnCoursHtml}${bilanPodopediatrieEnCoursHtml}${bilansPosturoHtml}${comparePosturoHtml}${bilansPedicurieHtml}${comparePedicurieHtml}${bilansPodopediatrieHtml}${comparePodopediatrieHtml}${bilansSportHtml}${compareSportHtml}
+        ${bilanEnCoursHtml}${bilanPosturoEnCoursHtml}${bilanPedicurieEnCoursHtml}${bilanPodopediatrieEnCoursHtml}${bilanOsteoEnCoursHtml}${bilansOsteoHtml}${bilansPosturoHtml}${comparePosturoHtml}${bilansPedicurieHtml}${comparePedicurieHtml}${bilansPodopediatrieHtml}${comparePodopediatrieHtml}${bilansSportHtml}${compareSportHtml}
       </div>
     </div>`;
   }).join('');
@@ -33273,6 +33317,7 @@ function _lancerSauvegardeAutomatique(flavor) {
   else if (flavor === 'posturo' && typeof savePosturoBilan === 'function') return savePosturoBilan(true);
   else if (flavor === 'pedicurie' && typeof savePedicurieBilan === 'function') return savePedicurieBilan(true);
   else if (flavor === 'podopediatrie' && typeof savePodopediatrieBilan === 'function') return savePodopediatrieBilan(true);
+  else if (flavor === 'osteo' && typeof saveOsteoBilan === 'function') return saveOsteoBilan(true);
 }
 function _scheduleBilanAutosave(flavor) {
   if (globalThis?._modeConsultation) return; // mode consultation : aucune écriture
@@ -33318,11 +33363,14 @@ document.addEventListener('input', function(e) {
   // de page perdait les dernières saisies. Le flavor 'podopediatrie' est
   // déjà géré par _scheduleBilanAutosave depuis la Phase 2b1.
   const inPodopediatrie = e.target.closest && e.target.closest('#pg-podopediatrie');
-  if (!inSport && !inPosturo && !inPedicurie && !inPodopediatrie) return;
+  const inOsteo = e.target.closest && e.target.closest('#pg-osteo'); // bilan ostéo O1
+  if (inOsteo && typeof _osteoMajAffichages === 'function') _osteoMajAffichages();
+  if (!inSport && !inPosturo && !inPedicurie && !inPodopediatrie && !inOsteo) return;
   _scheduleBilanAutosave(
     inSport ? 'sport'
     : inPosturo ? 'posturo'
     : inPedicurie ? 'pedicurie'
+    : inOsteo ? 'osteo'
     : 'podopediatrie'
   );
 });
