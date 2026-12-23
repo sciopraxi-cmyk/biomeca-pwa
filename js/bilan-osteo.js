@@ -1,3 +1,4 @@
+/* global _osteoHtmlObservation, _osteoHtmlExamen, _osteoMajExamen -- js/bilan-osteo-examen.js (chargé après ce fichier) */
 /* global currentPatient, patients, savePatients, selectPatient, nav, renderPatientList, showAccessRestrictedModal, _etatSauvegarde, _updateBilanHeaders, _todayISO */
 /* global _intentionalReduction:writable */
 /* exported _intentionalReduction, creerBilanOsteo, ouvrirBilanOsteo, abandonnerBilanOsteo, finalizeBilanOsteo, supprimerBilanOsteo, saveOsteoBilan, showOsteoSection, syncOpenedBilanOsteoToHistory */
@@ -204,17 +205,9 @@ const OSTEO_ONGLETS = [
   { n: 'Accueil', lot: 'O1' },
   { n: 'Anamnèse', lot: 'O1' },
   { n: 'Drapeaux', lot: 'O1' },
-  {
-    n: 'Observation',
-    lot: 'O2',
-    prevu: 'signes vitaux, attitude, marche, équilibre, reprise en lecture seule des autres bilans',
-  },
-  {
-    n: 'Examen',
-    lot: 'O2',
-    prevu: 'examen par région, neurologie, grappes de tests, étiquettes de preuve A / B / C',
-  },
-  { n: 'Mesures', lot: 'O2', prevu: 'questionnaires de résultat avec score et variation' },
+  { n: 'Observation', lot: 'O2' },
+  { n: 'Examen', lot: 'O2' },
+  { n: 'Mesures', lot: 'O2c', prevu: 'questionnaires de résultat avec score et variation' },
   { n: 'Synthèse', lot: 'O3', prevu: 'hypothèses, classification, décision' },
   { n: 'Traitement', lot: 'O3', prevu: 'séance par séance, réévaluation, effets indésirables' },
   { n: 'Programme', lot: 'O3', prevu: 'Programme du patient (exercices de la bibliothèque)' },
@@ -652,7 +645,13 @@ function _osteoHtmlAVenir(o) {
 function _osteoMonterPage() {
   const corps = document.getElementById('osteo-corps');
   if (!corps || corps.dataset.monte === '1') return;
-  const contenus = [_osteoHtmlAccueil(), _osteoHtmlAnamnese(), _osteoHtmlDrapeaux()];
+  const contenus = [
+    _osteoHtmlAccueil(),
+    _osteoHtmlAnamnese(),
+    _osteoHtmlDrapeaux(),
+    _osteoHtmlObservation(),
+    _osteoHtmlExamen(),
+  ];
   document.getElementById('osteo-onglets').innerHTML = OSTEO_ONGLETS.map(
     (o, i) =>
       '<button type="button" class="osteo-onglet' +
@@ -776,6 +775,7 @@ function _osteoMajAffichages() {
           sb.total +
           ').'
   );
+  _osteoMajExamen(d);
   const m = _osteoPsfsMoyenne(d);
   set(
     'osteo-psfs-moy',
