@@ -3298,16 +3298,13 @@ function _oxEtiq(t) {
 function _osteoInfobulle(tid) {
   const d = OSTEO_DESCRIPTIONS[tid];
   if (!d) return '';
-  const m =
+  return (
     _oEsc(d.p) +
     '<br><br><strong>Manœuvre :</strong> ' +
     _oEsc(d.m) +
     '<br><br><strong>Positif si :</strong> ' +
-    _oEsc(d.s);
-  return (
-    '<div class="osteo-info-tip">' +
-    m +
-    '<br><br><em>Description indicative, à adapter à votre pratique.</em></div>'
+    _oEsc(d.s) +
+    '<br><br><em>Description indicative, à adapter à votre pratique.</em>'
   );
 }
 

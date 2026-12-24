@@ -99,8 +99,8 @@ describe('Bouton « i » : données de descriptions', () => {
     tousTests.forEach((t) => {
       if (!DESCRIPTIONS[t.id]) return;
       const html = run('_osteoInfobulle("' + t.id + '")');
-      expect(html).toContain('<div class="osteo-info-tip">');
       expect(html).not.toContain('<script');
+      expect(html).not.toContain('<div class="osteo-info-tip">');
       expect(html).toContain('Manœuvre');
       expect(html).toContain('Positif si');
       expect(html).toContain('Description indicative');
