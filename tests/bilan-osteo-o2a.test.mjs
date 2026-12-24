@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════
 // Bilan ostéopathie, lot O2a : onglet 4 (observation) et onglet 5 (examen :
-// cervical, lombaire, bassin / sacro-iliaque, épaule). Logique pure des grappes,
-// règles cliniques (non fait ≠ négatif, [C] hors grappe), gabarit, câblage.
+// cervical, lombaire, bassin / sacro-iliaque, épaule). Logique pure des clusters,
+// règles cliniques (non fait ≠ négatif, [C] hors cluster), gabarit, câblage.
 // Données FICTIVES uniquement.
 // ═══════════════════════════════════════════════════════════
 import { describe, it, expect } from 'vitest';
@@ -39,9 +39,9 @@ const fx = (o) => JSON.stringify(o);
 const regions = () => run('JSON.parse(JSON.stringify(OSTEO_REGIONS))');
 const res = (reg, id, v) => ['os_ex_' + reg + '_' + id + '_res', v];
 const dos = (...paires) => Object.fromEntries(paires);
-const grappe = (d, reg) => run(`_osteoGrappe(${fx(d)}, '${reg}')`);
+const cluster = (d, reg) => run(`_osteoCluster(${fx(d)}, '${reg}')`);
 
-describe('Grappe : un test « non fait » ne compte jamais comme négatif', () => {
+describe('Cluster : un test « non fait » ne compte jamais comme négatif', () => {
   it('sacro-iliaque : 3 positifs sur 5 testés = seuil atteint', () => {
     const d = dos(
       res('bass', 'dist', 'plus'),
@@ -50,7 +50,7 @@ describe('Grappe : un test « non fait » ne compte jamais comme négatif', () =
       res('bass', 'gaen', 'moins'),
       res('bass', 'sacr', 'moins')
     );
-    expect(grappe(d, 'bass')).toMatchObject({
+    expect(cluster(d, 'bass')).toMatchObject({
       positifs: 3,
       testes: 5,
       total: 5,
@@ -58,29 +58,29 @@ describe('Grappe : un test « non fait » ne compte jamais comme négatif', () =
       seuilAtteint: true,
     });
   });
-  it('2 positifs, 3 testés, 2 non faits : seuil non atteint, mais grappe incomplète', () => {
+  it('2 positifs, 3 testés, 2 non faits : seuil non atteint, mais cluster incomplet', () => {
     const d = dos(
       res('bass', 'dist', 'plus'),
       res('bass', 'comp', 'plus'),
       res('bass', 'thigh', 'moins'),
       res('bass', 'gaen', 'nf')
     );
-    const g = grappe(d, 'bass');
+    const g = cluster(d, 'bass');
     expect(g).toMatchObject({ positifs: 2, testes: 3, nonFaits: 2, seuilAtteint: false });
-    const t = run(`_osteoGrappeTexte(${fx(g)})`);
+    const t = run(`_osteoClusterTexte(${fx(g)})`);
     expect(t).toContain('2 positif(s) sur 3 testé(s)');
     expect(t).toContain('2 non fait(s) sur 5');
-    expect(t).toContain('incomplète');
+    expect(t).toContain('incomplet');
   });
   it('« non fait » et champ vide sont identiques : jamais comptés', () => {
-    const a = grappe(dos(res('bass', 'dist', 'nf'), res('bass', 'comp', 'plus')), 'bass');
-    const b = grappe(dos(res('bass', 'comp', 'plus')), 'bass');
+    const a = cluster(dos(res('bass', 'dist', 'nf'), res('bass', 'comp', 'plus')), 'bass');
+    const b = cluster(dos(res('bass', 'comp', 'plus')), 'bass');
     expect(a).toEqual(b);
     expect(a.testes).toBe(1);
   });
   it('aucun test renseigné : message neutre, pas de « 0 positif »', () => {
-    expect(run(`_osteoGrappeTexte(${fx(grappe({}, 'bass'))})`)).toBe(
-      'Aucun test de la grappe renseigné.'
+    expect(run(`_osteoClusterTexte(${fx(cluster({}, 'bass'))})`)).toBe(
+      'Aucun test du cluster renseigné.'
     );
   });
   it('cervical (4 critères) : compteur sans seuil ni probabilité', () => {
@@ -90,9 +90,9 @@ describe('Grappe : un test « non fait » ne compte jamais comme négatif', () =
       res('cerv', 'ulnt_a', 'plus'),
       res('cerv', 'rot60', 'plus')
     );
-    const g = grappe(d, 'cerv');
+    const g = cluster(d, 'cerv');
     expect(g).toMatchObject({ positifs: 4, testes: 4, seuil: null, seuilAtteint: null });
-    expect(run(`_osteoGrappeTexte(${fx(g)})`)).toBe('4 positif(s) sur 4 testé(s).');
+    expect(run(`_osteoClusterTexte(${fx(g)})`)).toBe('4 positif(s) sur 4 testé(s).');
   });
   it('épaule (3 éléments) : compteur', () => {
     const d = dos(
@@ -100,14 +100,14 @@ describe('Grappe : un test « non fait » ne compte jamais comme négatif', () =
       res('epau', 'hawk', 'plus'),
       res('epau', 'infra', 'moins')
     );
-    expect(grappe(d, 'epau')).toMatchObject({ positifs: 2, testes: 3, total: 3 });
+    expect(cluster(d, 'epau')).toMatchObject({ positifs: 2, testes: 3, total: 3 });
   });
-  it('lombaire : pas de grappe', () => {
-    expect(grappe({}, 'lomb')).toBeNull();
-    expect(grappe({}, 'inconnue')).toBeNull();
+  it('lombaire : pas de cluster', () => {
+    expect(cluster({}, 'lomb')).toBeNull();
+    expect(cluster({}, 'inconnue')).toBeNull();
   });
   it('les tests d’une autre région ne comptent pas', () => {
-    expect(grappe(dos(res('cerv', 'spurling', 'plus')), 'bass').positifs).toBe(0);
+    expect(cluster(dos(res('cerv', 'spurling', 'plus')), 'bass').positifs).toBe(0);
   });
   it('décompte des positifs d’une région (tous tests, [C] compris : simple saisie)', () => {
     const d = dos(
@@ -128,18 +128,18 @@ describe('Contenu clinique validé (23/12/2026)', () => {
   it('nombre de tests par région', () => {
     expect(R.map((r) => r.tests.length)).toEqual([7, 4, 8, 14]);
   });
-  it('grappes : composition des sources (Wainner, Laslett, Park)', () => {
-    const g = (id) => R.find((r) => r.id === id).grappe;
+  it('clusters : composition des sources (Wainner, Laslett, Park)', () => {
+    const g = (id) => R.find((r) => r.id === id).cluster;
     expect(g('cerv').tests).toEqual(['spurling', 'distraction', 'ulnt_a', 'rot60']);
     expect(g('bass').tests).toEqual(['dist', 'comp', 'thigh', 'gaen', 'sacr']);
     expect(g('bass').seuil).toBe(3);
     expect(g('epau').tests).toEqual(['arc', 'hawk', 'infra']);
     expect(g('lomb')).toBeNull();
   });
-  it('un test de faible preuve [C] n’entre dans AUCUNE grappe', () => {
+  it('un test de faible preuve [C] n’entre dans AUCUN cluster', () => {
     R.forEach((r) => {
-      if (!r.grappe) return;
-      r.grappe.tests.forEach((id) => {
+      if (!r.cluster) return;
+      r.cluster.tests.forEach((id) => {
         const t = r.tests.find((x) => x.id === id);
         expect(t, r.id + '/' + id).toBeTruthy();
         expect(t.p).not.toBe('C');
@@ -161,13 +161,13 @@ describe('Contenu clinique validé (23/12/2026)', () => {
       .join('\n');
     expect(code).not.toMatch(/gyn[ée]co|vaginal|toucher pelvien|toucher rectal|endopelvien/i);
   });
-  it('la grappe cervicale n’affiche aucun chiffre de probabilité', () => {
-    const n = R.find((r) => r.id === 'cerv').grappe.note;
+  it('le cluster cervical n’affiche aucun chiffre de probabilité', () => {
+    const n = R.find((r) => r.id === 'cerv').cluster.note;
     expect(n).not.toMatch(/\d/);
     expect(n).not.toContain('%');
   });
-  it('la grappe sacro-iliaque cite les chiffres lus (91 % / 78 % / 87 %)', () => {
-    const n = R.find((r) => r.id === 'bass').grappe.note;
+  it('le cluster sacro-iliaque cite les chiffres lus (91 % / 78 % / 87 %)', () => {
+    const n = R.find((r) => r.id === 'bass').cluster.note;
     expect(n).toContain('91 %');
     expect(n).toContain('78 %');
     expect(n).toContain('87 %');
@@ -272,7 +272,7 @@ describe('Gabarit : HTML des onglets 4 et 5', () => {
   });
   it('l’étiquette provisoire est marquée d’une étoile, le [C] est expliqué', () => {
     expect(ex).toMatch(/\[B\]\*/);
-    expect(ex).toContain('ne compte dans aucune grappe ni règle d’orientation');
+    expect(ex).toContain('ne compte dans aucun cluster ni règle d’orientation');
   });
   it('l’étoile « provisoire » suit exactement les tests marqués prov', () => {
     regions().forEach((r) =>
@@ -303,11 +303,11 @@ describe('Gabarit : HTML des onglets 4 et 5', () => {
     expect(ex).toContain('os_ex_cerv_vasc_trauma');
     expect(ex).toContain('Aide-mémoire de questions à poser, pas un test');
   });
-  it('bandeaux de grappe pour cervical, bassin, épaule seulement', () => {
-    expect(ex).toContain('id="osteo-grappe-cerv"');
-    expect(ex).toContain('id="osteo-grappe-bass"');
-    expect(ex).toContain('id="osteo-grappe-epau"');
-    expect(ex).not.toContain('id="osteo-grappe-lomb"');
+  it('bandeaux de cluster pour cervical, bassin, épaule seulement', () => {
+    expect(ex).toContain('id="osteo-cluster-cerv"');
+    expect(ex).toContain('id="osteo-cluster-bass"');
+    expect(ex).toContain('id="osteo-cluster-epau"');
+    expect(ex).not.toContain('id="osteo-cluster-lomb"');
   });
   it('régions à venir annoncées (O2b)', () => {
     expect(ex).toContain('lot O2b');
@@ -341,10 +341,10 @@ describe('Affichages déduits (_osteoMajExamen)', () => {
       els[id] || (els[id] = { id, className: '', textContent: '', style: {}, innerHTML: '' });
     return { els, doc: { getElementById: get, querySelectorAll: () => [] } };
   }
-  it('affiche le compteur de grappe, le nombre de positifs par région et le résumé des bilans', () => {
+  it('affiche le compteur de cluster, le nombre de positifs par région et le résumé des bilans', () => {
     const { els, doc } = mini();
     [
-      'osteo-grappe-bass',
+      'osteo-cluster-bass',
       'osteo-region-n-bass',
       'osteo-region-n-cerv',
       'osteo-vasc-res',
@@ -356,8 +356,8 @@ describe('Affichages déduits (_osteoMajExamen)', () => {
       `_osteoMajExamen(${fx(dos(res('bass', 'dist', 'plus'), res('bass', 'comp', 'plus'), res('bass', 'thigh', 'plus')))})`,
       ctx
     );
-    expect(els['osteo-grappe-bass'].textContent).toContain('3 positif(s) sur 3 testé(s)');
-    expect(els['osteo-grappe-bass'].className).toBe('osteo-bandeau attention');
+    expect(els['osteo-cluster-bass'].textContent).toContain('3 positif(s) sur 3 testé(s)');
+    expect(els['osteo-cluster-bass'].className).toBe('osteo-bandeau attention');
     expect(els['osteo-region-n-bass'].textContent).toBe('3 test(s) positif(s)');
     expect(els['osteo-region-n-cerv'].textContent).toBe('');
     expect(els['osteo-region-n-cerv'].style.display).toBe('none');
@@ -405,8 +405,8 @@ describe('Câblage O2a (onglets, index.html, service worker, eslint)', () => {
     expect(SRC_O1).toMatch(/_osteoHtmlObservation\(\),\s*_osteoHtmlExamen\(\)/);
     expect(SRC_O1).toMatch(/_osteoMajExamen\(d\);/);
   });
-  it('version du service worker au moins v369', () => {
+  it('version du service worker au moins v370', () => {
     const v = Number(lire('service-worker.js').match(/biomeca-v(\d+)/)[1]);
-    expect(v).toBeGreaterThanOrEqual(369);
+    expect(v).toBeGreaterThanOrEqual(370);
   });
 });

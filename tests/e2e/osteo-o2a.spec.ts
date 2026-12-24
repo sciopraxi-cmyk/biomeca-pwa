@@ -77,7 +77,7 @@ test.describe('Bilan ostéopathie O2a', () => {
     }
   });
 
-  test('observation, grappe sacro-iliaque, rechargement', async ({ page }) => {
+  test('observation, cluster sacro-iliaque, rechargement', async ({ page }) => {
     await creerPatient(page, nom);
     await ouvrirBilan(page, nom);
 
@@ -90,21 +90,32 @@ test.describe('Bilan ostéopathie O2a', () => {
     await expect(page.locator('#osteo-autres-bilans')).toContainText('Posturo : aucun bilan');
     await capture(page, 'o2a-1-observation');
 
-    // Onglet 5 : région bassin, grappe de Laslett.
+    // Onglet 5 : région bassin, cluster de Laslett.
     await page.click('#osteo-onglet-4');
     await page.locator('#osteo-region-bass > summary').click();
-    await expect(page.locator('#osteo-grappe-bass')).toContainText(
-      'Aucun test de la grappe renseigné'
+    await expect(page.locator('#osteo-cluster-bass')).toContainText(
+      'Aucun test du cluster renseigné'
     );
     await pill(page, 'os_ex_bass_dist_res', 'plus');
     await pill(page, 'os_ex_bass_comp_res', 'plus');
     await pill(page, 'os_ex_bass_thigh_res', 'moins');
     await pill(page, 'os_ex_bass_gaen_res', 'nf');
-    await expect(page.locator('#osteo-grappe-bass')).toContainText('2 positif(s) sur 3 testé(s)');
-    await expect(page.locator('#osteo-grappe-bass')).toContainText('incomplète');
+    await expect(page.locator('#osteo-cluster-bass')).toContainText('2 positif(s) sur 3 testé(s)');
+    await expect(page.locator('#osteo-cluster-bass')).toContainText('incomplet');
     await expect(page.locator('#osteo-region-n-bass')).toContainText('2 test(s) positif(s)');
+    // Test témoin : le cisaillement de cuisse est négatif -> suite par sensibilité décroissante.
+    await expect(page.locator('#osteo-temoin-sij')).toContainText(
+      'Test témoin : Cisaillement de cuisse'
+    );
+    await expect(page.locator('#osteo-temoin-sij')).toContainText('négatif');
+    await expect(page.locator('#osteo-temoin-sij')).toContainText('sensibilité décroissante');
+    await expect(page.locator('#osteo-region-bass .osteo-se').first()).toContainText('Se ');
     await pill(page, 'os_ex_bass_thigh_res', 'plus');
-    await expect(page.locator('#osteo-grappe-bass')).toContainText('Seuil de 3 atteint');
+    await expect(page.locator('#osteo-temoin-sij')).toContainText('spécificité décroissante');
+    await expect(page.locator('#osteo-temoin-sij li').first()).toContainText(
+      'Distraction sacro-iliaque (Sp 81 %'
+    );
+    await expect(page.locator('#osteo-cluster-bass')).toContainText('Seuil de 3 atteint');
     await pill(page, 'os_ex_bass_thigh_cote', 'd');
     await page.locator('[data-field="os_ex_bass_thigh_dl"]').check();
     await page.fill('[data-field="os_ex_bass_thigh_com"]', 'commentaire fictif');
@@ -117,12 +128,12 @@ test.describe('Bilan ostéopathie O2a', () => {
     await expect(page.locator('#osteo-vasc-res')).toContainText('avis médical est à envisager');
     await capture(page, 'o2a-3-cervical');
 
-    // Épaule : grappe à 3 éléments, mobilité.
+    // Épaule : cluster à 3 éléments, mobilité.
     await page.locator('#osteo-region-epau > summary').click();
     await pill(page, 'os_ex_epau_m_abd_act', 'douloureux');
     await pill(page, 'os_ex_epau_arc_res', 'plus');
     await pill(page, 'os_ex_epau_hawk_res', 'plus');
-    await expect(page.locator('#osteo-grappe-epau')).toContainText('2 positif(s) sur 2 testé(s)');
+    await expect(page.locator('#osteo-cluster-epau')).toContainText('2 positif(s) sur 2 testé(s)');
     await capture(page, 'o2a-4-epaule');
 
     // Lombaire : le test de faible preuve [C] est saisissable.
@@ -150,7 +161,7 @@ test.describe('Bilan ostéopathie O2a', () => {
     await expect(page.locator('[data-field="os_ex_bass_thigh_com"]')).toHaveValue(
       'commentaire fictif'
     );
-    await expect(page.locator('#osteo-grappe-bass')).toContainText('Seuil de 3 atteint');
+    await expect(page.locator('#osteo-cluster-bass')).toContainText('Seuil de 3 atteint');
     await expect(page.locator('input[name="os_ex_lomb_pit_res"][value="plus"]')).toBeChecked();
     await expect(page.locator('[data-field="os_ex_cerv_vasc_diplopie"]')).toBeChecked();
   });
