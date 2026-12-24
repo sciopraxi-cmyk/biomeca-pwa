@@ -122,11 +122,26 @@ describe('Cluster : un test « non fait » ne compte jamais comme négatif', () 
 describe('Contenu clinique validé (23/12/2026)', () => {
   const R = regions();
   const ids = (r) => r.tests.map((t) => t.id);
-  it('4 régions dans l’ordre cervical, lombaire, bassin, épaule', () => {
-    expect(R.map((r) => r.id)).toEqual(['cerv', 'lomb', 'bass', 'epau']);
+  it('14 régions : cervical, lombaire, bassin, épaule (O2a) puis les 10 régions d’O2b', () => {
+    expect(R.map((r) => r.id)).toEqual([
+      'cerv',
+      'lomb',
+      'bass',
+      'epau',
+      'hanc',
+      'gen',
+      'chev',
+      'pied',
+      'coud',
+      'main',
+      'thor',
+      'atm',
+      'neur',
+      'nd',
+    ]);
   });
-  it('nombre de tests par région', () => {
-    expect(R.map((r) => r.tests.length)).toEqual([7, 4, 8, 14]);
+  it('nombre de tests par région (O2a : 7, 4, 8, 14 ; O2b : 117 tests validés par Joël le 24/12)', () => {
+    expect(R.map((r) => r.tests.length)).toEqual([7, 4, 8, 14, 16, 19, 18, 6, 10, 12, 8, 8, 14, 6]);
   });
   it('clusters : composition des sources (Wainner, Laslett, Park)', () => {
     const g = (id) => R.find((r) => r.id === id).cluster;
@@ -284,9 +299,9 @@ describe('Gabarit : HTML des onglets 4 et 5', () => {
       })
     );
   });
-  it('le titre « Palpation ostéopathique [C] » figure dans chacune des 4 régions', () => {
+  it('le titre « Palpation ostéopathique [C] » figure dans chacune des 14 régions', () => {
     expect(ex.split('Palpation ostéopathique <span class="osteo-pr">[C]</span>').length - 1).toBe(
-      4
+      14
     );
   });
   it('palpation [C] avec les 4 cases TART dans chaque région', () => {
@@ -309,9 +324,10 @@ describe('Gabarit : HTML des onglets 4 et 5', () => {
     expect(ex).toContain('id="osteo-cluster-epau"');
     expect(ex).not.toContain('id="osteo-cluster-lomb"');
   });
-  it('régions à venir annoncées (O2b)', () => {
-    expect(ex).toContain('lot O2b');
-    expect(ex).toContain('neurologie et neurodynamique');
+  it('plus de « régions à venir » : les 14 régions sont annoncées, O2b est livré', () => {
+    expect(ex).not.toContain('Régions à venir');
+    expect(ex).not.toContain('lot O2b');
+    expect(ex).toContain('neurologie, neurodynamique');
   });
   it('observation : signes vitaux facultatifs, marche, lever de chaise, unipodal, autres bilans', () => {
     ['os_obs_ta_sys', 'os_obs_ta_dia', 'os_obs_fc', 'os_obs_temp', 'os_obs_spo2'].forEach((k) =>
