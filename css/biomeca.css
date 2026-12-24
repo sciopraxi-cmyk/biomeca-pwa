@@ -1891,12 +1891,16 @@ textarea.osteo-inp { line-height:1.5; resize:vertical; }
 .osteo-region[open] { padding-bottom:12px; }
 .osteo-test { padding:8px 0; border-bottom:1px solid var(--bord); }
 .osteo-test-n { font-size:13px; font-weight:600; color:var(--txt); margin-bottom:6px; }
+.osteo-rang { font-size:11px; font-weight:700; color:var(--osteo-encre); letter-spacing:.3px; }
 .osteo-test-n small { font-weight:400; color:var(--mut); }
 .osteo-test-c { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
 .osteo-test-c .osteo-inp { width:auto; flex:1 1 160px; min-width:0; }
 .osteo-test-c .osteo-angle { flex:0 0 96px; }
 .osteo-test-c .osteo-fin { flex:0 0 140px; }
 .osteo-mini { font-size:11px; color:var(--mut); }
+.osteo-se { display:block; font-size:11.5px; font-weight:400; color:var(--mut); margin-top:2px; line-height:1.4; }
+.osteo-suite { margin:6px 0 4px 18px; padding:0; }
+.osteo-suite li { margin:2px 0; }
 .osteo-pr { display:inline-block; font-size:10.5px; font-weight:700; color:var(--mut); border:1px solid var(--bord); border-radius:6px; padding:0 6px; white-space:nowrap; }
 @media (max-width:700px) {
   .osteo-page { padding:14px 12px 32px; }
