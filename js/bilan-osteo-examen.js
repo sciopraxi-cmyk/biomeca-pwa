@@ -1912,6 +1912,764 @@ const OSTEO_SESP = {
     rem: 'Voir ci-dessus.',
   },
 };
+
+// Bouton « i » — descriptions des tests cliniques (position, manœuvre, positif si…).
+// Rédigées par Hermes le 24/12/2026, corrigées après vérification sur 44 sources publiées.
+// Validé par Joël le 24/12/2026.
+// ⚠ Ne pas modifier ce bloc à la main : régénéré par le script de descriptions.
+const OSTEO_DESCRIPTIONS = {
+  spurling: {
+    p: 'Patient assis, dos droit.',
+    m: 'Inclinez passivement la tête du côté douloureux et appliquez une compression axiale ferme sur le sommet du crâne (version A de Wainner : inclinaison latérale + compression axiale, sans extension ni rotation).',
+    s: 'Reproduction de la douleur ou des paresthésies dans le bras du même côté (pas seulement dans la nuque).',
+  },
+  distraction: {
+    p: 'Patient couché sur le dos (ou assis), tête soutenue.',
+    m: "Saisissez le menton et l'occiput et exercez une traction douce, dans l'axe du cou (l'effort exact utilisé dans l'étude n'est pas affiché ici : À VÉRIFIER).",
+    s: 'Les douleurs ou symptômes du bras diminuent ou disparaissent pendant la traction.',
+  },
+  ulnt_a: {
+    p: 'Patient couché sur le dos, épaule au bord de la table.',
+    m: "Abaissez l'épaule, abduction de l'épaule à ~110°, rotation externe, extension du coude, du poignet et des doigts, avant-bras en supination ; ajoutez l'inclinaison de la tête du côté opposé pour sensibiliser.",
+    s: "Reproduction des symptômes du patient, ou différence ≥ 10° d'extension du coude entre les deux côtés, ou symptômes modifiés par l'inclinaison cervicale.",
+  },
+  rot60: {
+    p: 'Patient assis, dos droit.',
+    m: "Demandez une rotation active de la tête de chaque côté ; mesurez l'angle (inclinomètre, goniomètre ou estimation).",
+    s: 'Rotation inférieure à 60° du côté des symptômes.',
+  },
+  flexcc: {
+    p: 'Patient couché sur le dos, genoux fléchis, tête en position neutre ; capteur de pression gonflé à 20 mmHg sous la nuque si disponible.',
+    m: 'Demandez un « oui » de la tête (flexion cranio-cervicale douce, sans soulever la tête) par paliers : 22, 24, 26, 28, 30 mmHg, chacun tenu 10 s.',
+    s: "Impossibilité d'atteindre ou de tenir les paliers sans compenser avec les muscles superficiels (sterno-cléido-mastoïdiens, scalènes) = contrôle moteur réduit. Pas de valeur seuil validée ici.",
+  },
+  endur: {
+    p: 'Patient couché sur le dos, genoux fléchis.',
+    m: 'Demandez de soulever légèrement la tête (menton rentré, tête à ~2,5 cm de la table) et chronométrez le maintien.',
+    s: "Durée courte (la durée limite dépend de l'âge et du sexe ; aucun seuil unique n'est affiché).",
+  },
+  frt: {
+    p: 'Patient couché sur le dos, occiput reposant contre votre abdomen, vos mains libres pour effectuer la rotation passive de la tête.',
+    m: "Fléchissez passivement le rachis cervical au maximum (menton vers la poitrine) pour bloquer les étages sous-jacents, puis tournez passivement la tête à droite et à gauche ; mesurez l'amplitude (goniomètre ou CROM).",
+    s: "Rotation réduite d'un côté (seuil publié : moins de 30°, Hall et al. 2010), souvent avec reproduction de la céphalée habituelle.",
+  },
+  slr: {
+    p: 'Patient couché sur le dos, jambes allongées.',
+    m: 'Soulevez la jambe tendue, genou en extension, en tenant le talon ; ajoutez la dorsiflexion de la cheville pour sensibiliser.',
+    s: "Douleur irradiée dans la jambe sous le genou (pas seulement une tension à l'arrière de la cuisse), entre ~30° et 70° de flexion de hanche.",
+  },
+  slrx: {
+    p: 'Patient couché sur le dos.',
+    m: 'Soulevez la jambe NON douloureuse, genou en extension.',
+    s: 'Reproduction de la douleur de la jambe opposée (côté habituellement douloureux).',
+  },
+  slump: {
+    p: 'Patient assis au bord de la table, mains dans le dos.',
+    m: 'Demandez de se voûter (slump), flexion de la nuque ; puis étendez le genou et dorsifléchissez la cheville ; relâchez la flexion de la nuque pour vérifier que les symptômes diminuent.',
+    s: 'Reproduction des symptômes du patient, qui diminuent quand on relâche la flexion de la nuque (différenciation).',
+  },
+  pit: {
+    p: 'Patient en procubitus, buste sur la table, pieds au sol.',
+    m: 'Appliquez une pression postéro-antérieure sur le segment douloureux ; demandez ensuite de soulever les jambes du sol et répétez la pression.',
+    s: 'Douleur présente à la pression pieds au sol et qui disparaît ou diminue pieds soulevés (muscles activés).',
+  },
+  dist: {
+    p: 'Patient couché sur le dos, jambes allongées.',
+    m: "Mains sur les deux épines iliaques antéro-supérieures (ou bras croisés) : appuyez fermement vers l'arrière et l'extérieur pour écarter le bassin. Pression ferme et progressive, répétée 3 à 6 fois (une poussée lisse, pas une manipulation).",
+    s: "Reproduction de la douleur habituelle, localisée à l'articulation sacro-iliaque (c'est le test le plus informatif du cluster de Laslett).",
+  },
+  comp: {
+    p: 'Patient couché sur le côté sain, hanches fléchies à ~45° et genoux à 90°.',
+    m: 'Mains sur la crête iliaque supérieure : appuyez fermement vers le sol avec le poids du corps (large contact, patient stabilisé). Pression ferme et progressive, répétée 3 à 6 fois (une poussée lisse, pas une manipulation).',
+    s: 'Reproduction de la douleur sacro-iliaque habituelle.',
+  },
+  thigh: {
+    p: 'Patient couché sur le dos, hanche fléchie à 90° et légèrement en adduction.',
+    m: "Une main à plat sous le sacrum (appui), l'autre sur le genou : poussée progressive vers le bas dans l'axe du fémur ; si ce n'est pas douloureux, ajoutez une poussée plus vive. Pression ferme et progressive, répétée 3 à 6 fois (une poussée lisse, pas une manipulation).",
+    s: 'Reproduction de la douleur fessière/sacro-iliaque du côté testé.',
+  },
+  sacr: {
+    p: 'Patient en procubitus.',
+    m: "Mains l'une sur l'autre au niveau de S2 : poussée ferme vers l'avant (vers la table). Pression ferme et progressive, répétée 3 à 6 fois (une poussée lisse, pas une manipulation).",
+    s: 'Reproduction de la douleur sacro-iliaque.',
+  },
+  gaen: {
+    p: 'Patient couché sur le dos, fesse au bord de la table.',
+    m: "Hanche du côté testé en extension (jambe qui pend), l'autre genou fléchi sur la poitrine ; appuyez doucement sur la cuisse qui pend et sur le genou fléchi.",
+    s: 'Reproduction de la douleur sacro-iliaque.',
+  },
+  asl: {
+    p: "Patient couché sur le dos, jambes allongées et relâchées en rotation latérale, pieds écartés d'environ 20 cm.",
+    m: "Demandez au patient de soulever une jambe tendue d'environ 5 cm au-dessus de la table, sans plier le genou. Recommencez en comprimant manuellement les deux épines iliaques antéro-supérieures (ou en plaçant une ceinture pelvienne) pour évaluer si l'effort devient plus facile.",
+    s: "Difficulté, douleur, sensation de faiblesse ou bascule du bassin lors de l'élévation, améliorée par la compression des épines iliaques ou la ceinture pelvienne (défaut de transfert de charge, instabilité de la ceinture pelvienne).",
+  },
+  faber: {
+    p: 'Patient couché sur le dos.',
+    m: "Posez le pied du côté testé sur le genou opposé (Flexion, ABduction, Rotation Externe) ; appuyez doucement sur le genou testé vers la table tout en stabilisant l'autre épine iliaque.",
+    s: "Douleur à l'aine (hanche) ou à l'arrière du bassin (sacro-iliaque) ; noter le siège de la douleur.",
+  },
+  trend: {
+    p: 'Patient debout, pieds nus.',
+    m: 'Demandez de lever un pied (appui sur une jambe) ; observez le bassin de dos pendant ~30 s.',
+    s: "Le bassin tombe du côté de la jambe levée (faiblesse du moyen fessier du côté d'appui) ou le tronc se penche compensatoirement.",
+  },
+  arc: {
+    p: 'Patient debout ou assis.',
+    m: "Demandez de lever le bras tendu de côté (abduction) jusqu'en haut, puis de le redescendre.",
+    s: "Douleur pendant une partie de l'arc (environ 60°-120°), absente avant et après.",
+  },
+  hawk: {
+    p: 'Patient assis ou debout.',
+    m: "Placez le bras du patient à 90° de flexion antérieure (dans le plan sagittal, bras devant le corps), coude fléchi à 90°, puis imprimez une rotation interne passive en abaissant l'avant-bras.",
+    s: "Reproduction de la douleur d'épaule lors de la rotation interne.",
+  },
+  infra: {
+    p: 'Patient assis, bras le long du corps, coude fléchi à 90°.',
+    m: 'Demandez une rotation externe contre votre résistance.',
+    s: "Douleur ou faiblesse en comparaison avec l'autre côté.",
+  },
+  neer: {
+    p: 'Patient assis.',
+    m: 'Bras en rotation interne, élevez le bras tendu en flexion complète en stabilisant la scapula.',
+    s: "Reproduction de la douleur d'épaule.",
+  },
+  jobe: {
+    p: 'Patient debout ou assis.',
+    m: 'Bras à 90° dans le plan de la scapula (à 30° en avant), pouces vers le bas (« boîte vide ») ; demandez de résister à votre poussée vers le bas.',
+    s: "Douleur ou faiblesse comparée à l'autre côté (sus-épineux).",
+  },
+  drop: {
+    p: 'Patient assis ou debout.',
+    m: 'Abduction passive du bras à 90° ; demandez de le redescendre lentement.',
+    s: 'Le bras tombe ou la descente est incontrôlée, ou douleur intense (rupture massive de la coiffe).',
+  },
+  lag: {
+    p: "Patient assis, coude fléchi à 90°, épaule à 20° d'élévation dans le plan de la scapula.",
+    m: "Amenez passivement l'épaule en rotation externe quasi maximale (maximum moins 5° pour éviter le rappel élastique), puis lâchez l'avant-bras au poignet tout en soutenant le coude et demandez au patient de maintenir la position.",
+    s: "L'avant-bras revient vers l'intérieur (« lag ») : le patient ne peut pas maintenir la rotation externe (déficit de l'infra-épineux ou du petit rond).",
+  },
+  belly: {
+    p: 'Patient debout, coude fléchi.',
+    m: "Placez la main à plat sur le ventre ; demandez d'appuyer en gardant le coude en avant du tronc, sans le ramener.",
+    s: 'Le coude recule ou le poignet fléchit pour compenser (faiblesse du sous-scapulaire).',
+  },
+  lift: {
+    p: 'Patient debout, main dans le dos, dos de la main posé à hauteur de la région lombaire moyenne.',
+    m: "Demandez au patient de décoller la main du dos contre la résistance que vous appliquez sur la main (ou, en l'absence de résistance, contre la seule gravité). Le test est positif si le patient ne peut pas soulever la main ou compense par une extension du coude ou de l'épaule.",
+    s: "Impossible de décoller la main du dos, ou compensation par extension du coude ou de l'épaule (faiblesse du sous-scapulaire) ; le test n'est pas réalisable si la rotation interne passive est trop limitée.",
+  },
+  speed: {
+    p: 'Patient debout, bras à 90° de flexion, coude en extension, paume vers le haut.',
+    m: 'Demandez de résister à votre poussée vers le bas.',
+    s: "Douleur à la face antérieure de l'épaule (long biceps).",
+  },
+  obri: {
+    p: "Patient debout, bras à 90° de flexion, 10-15° d'adduction horizontale, pouce vers le bas, puis paume vers le haut ; résistance vers le bas.",
+    m: 'Comparez les deux positions.',
+    s: 'Douleur profonde en pouce vers le bas, diminuée paume vers le haut (labrum SLAP ou articulation acromio-claviculaire si douleur au sommet).',
+  },
+  cross: {
+    p: 'Patient assis ou debout.',
+    m: "Levez le bras à 90° et amenez-le en adduction horizontale vers l'épaule opposée.",
+    s: "Douleur localisée à l'articulation acromio-claviculaire (sommet de l'épaule).",
+  },
+  appr: {
+    p: "Patient couché sur le dos, bras à 90° d'abduction, coude à 90°.",
+    m: 'Imprimez une rotation externe progressive.',
+    s: 'Appréhension (« ça va sortir ») ou crainte de luxation, plus que la douleur.',
+  },
+  reloc: {
+    p: "Patient couché sur le dos, même position que l'appréhension.",
+    m: "Appliquez une poussée vers l'arrière sur la tête humérale pendant la rotation externe.",
+    s: "Disparition ou diminution de l'appréhension grâce à la poussée postérieure.",
+  },
+  hanche_fadir: {
+    p: 'Patient couché sur le dos, hanche et genou fléchis à 90°.',
+    m: "Amenez la hanche en adduction et en rotation interne passives ; une surpression en fin d'amplitude peut être ajoutée.",
+    s: "Reproduction de la douleur à l'aine (conflit fémoro-acétabulaire / labrum).",
+  },
+  hanche_flex_rotint: {
+    p: 'Patient couché sur le dos.',
+    m: "Hanche fléchie à 90°, rotation interne passive de la hanche (jambe vers l'extérieur).",
+    s: "Reproduction de la douleur à l'aine.",
+  },
+  hanche_faber: {
+    p: 'Patient couché sur le dos.',
+    m: "Posez le pied sur le genou opposé et laissez le genou tomber vers l'extérieur ; appuyez doucement sur le genou.",
+    s: "Douleur à l'aine ou limitation par rapport à l'autre côté (distance genou-table).",
+  },
+  hanche_irop: {
+    p: 'Patient couché sur le dos, hanche fléchie à 90°.',
+    m: "Rotation interne passive en fin d'amplitude avec surpression douce.",
+    s: "Douleur à l'aine ou à la face latérale de la hanche.",
+  },
+  hanche_squat_post: {
+    p: 'Patient debout.',
+    m: 'Demandez un squat bilatéral (accroupissement) en descendant le plus bas possible.',
+    s: "Douleur à l'arrière de la hanche/fessière reproduite au squat (arthrose de hanche).",
+  },
+  hanche_abd_add_pass: {
+    p: 'Patient couché sur le dos, hanche en extension.',
+    m: 'Abduction puis adduction passive de la hanche.',
+    s: "Douleur inguinale à l'un ou l'autre mouvement (arthrose de hanche).",
+  },
+  hanche_faiblesse_abd: {
+    p: 'Patient couché sur le côté sain (ou debout).',
+    m: 'Abduction de la hanche contre votre résistance, genou en extension.',
+    s: "Force nettement diminuée par rapport à l'autre côté.",
+  },
+  hanche_adduction_pass: {
+    p: 'Patient couché sur le dos.',
+    m: "Adduction passive de la jambe en passant au-dessus de l'autre jambe, bassin stable ; comparer les deux côtés.",
+    s: "Amplitude diminuée par rapport à l'autre côté.",
+  },
+  hanche_rotint_limit: {
+    p: 'Patient en procubitus.',
+    m: "Rotation interne passive de la hanche, genou fléchi à 90° ; mesure de l'angle.",
+    s: "Amplitude diminuée (≤ 25° selon Sutlive 2008) ou nettement inférieure à l'autre côté.",
+  },
+  hanche_cpr_sutlive: {
+    p: 'Combinaison de critères, sans manœuvre unique.',
+    m: "Critères de Sutlive 2008 : accroupissement aggravant la douleur, douleur latérale à la flexion active de hanche, douleur latérale ou inguinale au « scour » en adduction, douleur à l'extension active, rotation interne passive ≤ 25°.",
+    s: '4 critères sur 5 ou plus.',
+  },
+  hanche_palp_gluteal: {
+    p: 'Patient couché sur le côté sain.',
+    m: 'Palpez la face latérale du grand trochanter et les tendons glutéaux (moyen et petit fessiers).',
+    s: 'Douleur à la palpation reproduisant la douleur habituelle.',
+  },
+  hanche_abd_resistee: {
+    p: 'Patient couché sur le côté sain, jambe testée en légère abduction.',
+    m: "Résistez à l'abduction maintenue pendant 5-10 s.",
+    s: 'Douleur trochantérienne ou faiblesse.',
+  },
+  hanche_lag_sign: {
+    p: 'Patient couché sur le côté sain, hanche en extension de 10°, abduction de 20°, rotation interne maximale.',
+    m: "Amenez la hanche en fin d'amplitude ; lâchez et demandez de maintenir la position (répéter 3 fois).",
+    s: 'Chute de la jambe de plus de 10 cm (rupture du tendon glutéal).',
+  },
+  hanche_trendelenburg: {
+    p: 'Patient debout.',
+    m: 'Demandez de lever un pied du sol (appui monopodal) et observez le bassin de dos, 30 s.',
+    s: 'Le bassin tombe du côté de la jambe levée ou le tronc se penche.',
+  },
+  hanche_instab_prone: {
+    p: 'Patient en procubitus, hanche en extension et rotation neutre.',
+    m: 'Appliquez une force antérieure derrière le grand trochanter tout en déplaçant passivement la hanche.',
+    s: 'Reproduction de la douleur antérieure de la hanche ou appréhension (instabilité antérieure).',
+  },
+  hanche_abheer: {
+    p: 'Patient couché sur le côté sain.',
+    m: 'Hanche en abduction de 30°, extension et rotation externe passives ; appliquez une force antérieure derrière le grand trochanter.',
+    s: "Reproduction d'une douleur ou d'une appréhension à l'aine ou en avant de la hanche (instabilité antérieure).",
+  },
+  genou_lachman: {
+    p: 'Patient couché sur le dos, genou fléchi à 20-30°.',
+    m: "Stabilisez le fémur d'une main ; avec l'autre, tirez le tibia vers l'avant.",
+    s: 'Translation antérieure excessive du tibia avec arrêt mou ou absent (LCA).',
+  },
+  genou_pivot_shift: {
+    p: 'Patient couché sur le dos, jambe tendue, rotation interne du pied.',
+    m: 'Valgus et rotation interne sur le genou ; fléchissez progressivement le genou vers 30°.',
+    s: 'Ressaut visible ou ressenti (réduction brusque du plateau tibial subluxé) = LCA rompu.',
+  },
+  genou_tiroir_ant: {
+    p: 'Patient couché sur le dos, genou fléchi à 90°, pied posé.',
+    m: "Asseyez-vous sur le pied ; tirez le tibia vers l'avant.",
+    s: 'Translation antérieure du tibia plus grande que du côté sain.',
+  },
+  genou_ex_composite_lca: {
+    p: 'Combinaison de tests.',
+    m: 'Associe Lachman, tiroir antérieur et pivot shift ; pas de manœuvre à part.',
+    s: "Résultat de l'examen composite positif, tel que défini par l'étude.",
+  },
+  genou_mcmurray: {
+    p: 'Patient couché sur le dos, hanche et genou fléchis.',
+    m: "Une main sur l'interligne, l'autre sur le pied : flexion complète du genou, puis rotation externe + valgus (ménisque médial) ou rotation interne + varus (ménisque latéral) et extension progressive.",
+    s: "Clic ou douleur reproduite sur l'interligne.",
+  },
+  genou_interligne: {
+    p: 'Patient couché sur le dos, genou fléchi à 90°.',
+    m: 'Palpez les interlignes médial et latéral.',
+    s: 'Douleur précise à la palpation.',
+  },
+  genou_thessaly: {
+    p: "Patient debout sur la jambe testée, tenu par vos mains pour l'équilibre.",
+    m: "Genou fléchi à 20°, demandez de tourner le corps vers l'intérieur puis vers l'extérieur, 3 fois, pied fixe au sol.",
+    s: "Douleur sur l'interligne, sensation de blocage ou d'accrochage.",
+  },
+  genou_apley: {
+    p: 'Patient en procubitus, genou fléchi à 90°.',
+    m: 'Appuyez sur le pied vers le bas (compression) en tournant le tibia ; comparez avec la traction.',
+    s: 'Douleur à la compression, soulagée à la traction (ménisque).',
+  },
+  genou_cluster_decary: {
+    p: 'Combinaison anamnèse + examen.',
+    m: "Cluster de Décary 2018 : selon le contexte (traumatique ou dégénératif), 3 critères cliniques incluant l'histoire et un ou plusieurs tests d'interligne.",
+    s: "Seuil du cluster atteint selon l'étude.",
+  },
+  genou_tiroir_post: {
+    p: 'Patient couché sur le dos, genou fléchi à 90°.',
+    m: "Poussez le tibia vers l'arrière.",
+    s: 'Translation postérieure excessive du tibia (LCP).',
+  },
+  genou_sag: {
+    p: 'Patient couché sur le dos, hanches fléchies à 45° et genoux à 90°.',
+    m: 'Observez le profil des deux genoux.',
+    s: "Le tibia du côté atteint tombe en arrière (« affaissement ») par rapport à l'autre côté.",
+  },
+  genou_quad_actif: {
+    p: 'Patient couché sur le dos, hanche fléchie à 45°, genou à 90°, pied stabilisé par vos mains.',
+    m: 'Demandez une contraction isométrique du quadriceps (essayer de tendre le genou sans décoller le talon).',
+    s: 'Translation antérieure du tibia de plus de 2 mm sous la contraction (réduction de la subluxation postérieure) : LCP.',
+  },
+  genou_ex_composite_lcp: {
+    p: 'Combinaison de tests.',
+    m: "Associe tiroir postérieur, sag sign et test d'activation du quadriceps.",
+    s: "Résultat composite positif tel que défini par l'étude.",
+  },
+  genou_valgus: {
+    p: 'Patient couché sur le dos, genou à 0° puis 30°.',
+    m: "Une main sur le côté externe du genou, l'autre sur la cheville : appliquez un stress en valgus.",
+    s: 'Laxité en ouverture du côté médial ± douleur (ligament collatéral médial).',
+  },
+  genou_varus: {
+    p: 'Patient couché sur le dos, genou à 0° puis 30°.',
+    m: "Une main sur le côté interne du genou, l'autre sur la cheville : appliquez un stress en varus.",
+    s: 'Laxité en ouverture du côté latéral ± douleur (ligament collatéral latéral).',
+  },
+  genou_patellar_tilt: {
+    p: 'Patient couché sur le dos, genou en extension, quadriceps complètement relâché.',
+    m: "Soulevez le bord latéral de la rotule avec les pouces en médial et les doigts en latéral ; comparez à l'autre côté.",
+    s: "Rotule qui ne se relève pas jusqu'à l'horizontale (rétinaculum latéral trop tendu).",
+  },
+  genou_squat_pfps: {
+    p: 'Patient debout.',
+    m: 'Demandez un squat unipodal ou bipodal.',
+    s: 'Reproduction de la douleur antérieure du genou.',
+  },
+  genou_cook_pfps: {
+    p: "Ensemble de tests de l'étude Cook.",
+    m: 'Série de tests cliniques de syndrome fémoro-patellaire, sans manœuvre unique.',
+    s: "Résultat global défini par l'étude.",
+  },
+  genou_epanchement: {
+    p: 'Patient couché sur le dos, genou en extension.',
+    m: 'Choc rotulien : poussez la rotule vers le bas ; sweep test : chassez le liquide du côté médial vers le côté latéral et observez une vague.',
+    s: 'Rotule flottante (choc) ou vague visible au sweep test.',
+  },
+  ch_ent_01: {
+    p: "Patient assis ou couché, à J5 après l'entorse.",
+    m: 'Effectuez le tiroir antérieur de cheville et la palpation des ligaments latéraux.',
+    s: "Sensibilité ligamentaire et laxité antérieure plus nettes qu'à J0 (van Dijk 1996).",
+  },
+  ch_ent_02: {
+    p: 'Patient assis, cheville en léger équin (20° de flexion plantaire).',
+    m: "Stabilisez le tibia et la fibula d'une main, saisissez le talon de l'autre et tirez-le vers l'avant.",
+    s: 'Translation antérieure plus grande que du côté sain.',
+  },
+  ch_ent_03: {
+    p: 'Patient assis, cheville en position neutre.',
+    m: "Solidarisez le talus et le calcanéus d'une main, stabilisez le tibia de l'autre ; inversez passivement le talon.",
+    s: 'Inclinaison du talus plus grande que du côté sain.',
+  },
+  ch_ent_04: {
+    p: 'Patient assis ou couché.',
+    m: "Poussez le talon vers l'arrière (tiroir postérieur de cheville selon Frost & Hanson 1977).",
+    s: "Laxité ou douleur postérieure par rapport à l'autre côté.",
+  },
+  ch_ott_01: {
+    p: 'Patient assis, après un traumatisme de la cheville.',
+    m: 'Règle de décision : radio de cheville si douleur malléolaire ET (douleur à la palpation du bord postérieur ou de la pointe des malléoles sur les 6 cm distaux, ou impossibilité de faire 4 pas immédiatement ET aux urgences). Radio du pied si douleur du médio-pied ET (douleur osseuse à la base du 5e métatarsien ou du naviculaire, ou impossibilité de faire 4 pas).',
+    s: 'Un critère présent = radio recommandée ; aucun = fracture très improbable.',
+  },
+  ch_ott_02: {
+    p: "Même règle d'Ottawa.",
+    m: 'Chiffres de la méta-analyse récente, pas de manœuvre à part.',
+    s: 'Même règle.',
+  },
+  ch_syn_01: {
+    p: 'Patient assis ou couché.',
+    m: 'Comprimez ensemble le tibia et le péroné à mi-mollet.',
+    s: 'Douleur à la cheville, au niveau de la syndesmose (et non au site de la compression).',
+  },
+  ch_syn_02: {
+    p: 'Patient assis, genou fléchi à 90°, jambe pendante.',
+    m: 'Stabilisez le tibia, dorsifléchissez la cheville et appliquez une rotation externe du pied.',
+    s: 'Douleur au-dessus de la cheville, au niveau de la syndesmose.',
+  },
+  ch_syn_03: {
+    p: 'Patient assis.',
+    m: 'Palpez la syndesmose antérieure (entre tibia et péroné).',
+    s: 'Douleur à la palpation.',
+  },
+  ch_syn_04: {
+    p: 'Patient debout face à un mur, pied à plat.',
+    m: "Fente avant : genou vers le mur, talon au sol ; notez la distance pied-mur atteinte et la douleur, comparez à l'autre côté.",
+    s: "Douleur à la face antérieure de la cheville ou amplitude nettement réduite par rapport à l'autre côté.",
+  },
+  ch_ach_01: {
+    p: 'Patient en procubitus, pieds au bord de la table.',
+    m: 'Comprimez le mollet.',
+    s: "Absence de flexion plantaire du pied (rupture du tendon d'Achille).",
+  },
+  ch_ach_02: {
+    p: 'Patient en procubitus, genoux fléchis à 90°, pieds dans le vide.',
+    m: 'Observez la position des deux pieds au repos.',
+    s: "Pied du côté atteint moins en flexion plantaire (position neutre ou dorsiflexion) que l'autre.",
+  },
+  ch_ach_03: {
+    p: 'Patient en procubitus, genou à 90°.',
+    m: 'Placez un brassard à tension autour du mollet (100 mmHg) ; dorsifléchissez passivement la cheville.',
+    s: "Absence d'élévation de la pression dans le brassard (comparé au côté sain).",
+  },
+  ch_ach_04: {
+    p: 'Patient en procubitus.',
+    m: "Palpez le tendon d'Achille sur son trajet.",
+    s: 'Dépression palpable.',
+  },
+  ch_ach_05: {
+    p: 'Patient en procubitus ou assis, sous-talienne verrouillée en position neutre.',
+    m: 'Dorsiflexion passive de la cheville, genou à 90° puis genou en extension, avant-pied en supination pour isoler la talo-crurale.',
+    s: 'Dorsiflexion augmente quand on fléchit le genou : le gastrocnémien est raccourci. Si la limitation est égale dans les deux positions : soléaire ou bloc osseux.',
+  },
+  ch_tt_01: {
+    p: 'Patient assis.',
+    m: 'Cheville en flexion plantaire et inversion, pression maintenue 30 secondes sur le nerf tibial.',
+    s: 'Reproduction de symptômes du tunnel tarsien.',
+  },
+  ch_tt_02: {
+    p: 'Patient assis.',
+    m: 'Percutez le trajet du nerf tibial derrière la malléole médiale.',
+    s: 'Fourmillements dans le pied.',
+  },
+  ch_tt_03: {
+    p: 'Patient assis.',
+    m: 'Dorsiflexion et éversion maximales de la cheville avec extension maximale des articulations métatarso-phalangiennes, maintenues 5-10 s.',
+    s: 'Reproduction des symptômes.',
+  },
+  pi_fp_01: {
+    p: 'Patient debout ou assis, pied détendu.',
+    m: "Étendez passivement la première articulation métatarso-phalangienne (flexion IP libre), ce qui tend l'aponévrose plantaire.",
+    s: 'Reproduction de la douleur sous le talon / de la fasciite plantaire.',
+  },
+  pi_fp_02: {
+    p: 'Patient assis.',
+    m: 'Palpez le tubercule médial du calcanéum.',
+    s: 'Douleur localisée.',
+  },
+  pi_mo_01: {
+    p: 'Interrogatoire.',
+    m: 'Demandez si le patient perçoit un clic entre les orteils.',
+    s: 'Réponse oui.',
+  },
+  pi_mo_02: {
+    p: 'Patient assis.',
+    m: "Pincez l'espace interdigital entre le pouce et l'index (par-dessous et par-dessus).",
+    s: 'Douleur à la compression.',
+  },
+  pi_mo_03: {
+    p: 'Patient assis ou couché.',
+    m: "Comprimez les métatarsiens avec l'autre main palpant l'espace interdigital.",
+    s: 'Clic palpable avec douleur.',
+  },
+  pi_mo_04: {
+    p: 'Interrogatoire.',
+    m: 'Demandez si le patient a la sensation de marcher sur un caillou.',
+    s: 'Réponse oui.',
+  },
+  co_el_01: {
+    p: 'Patient assis, coude en extension, avant-bras en pronation maximale, poignet en légère abduction radiale, poing fermé.',
+    m: "Palpez l'épicondyle latéral d'une main. Placez l'autre main sur la face dorso-radiale du poing et demandez une extension du poignet contre résistance.",
+    s: "Douleur à l'épicondyle latéral reproduite lors de la contraction isométrique.",
+  },
+  co_el_02: {
+    p: 'Patient assis.',
+    m: 'Mesurez la force de préhension coude en extension puis fléchi.',
+    s: 'Force diminuée coude étendu par rapport à fléchi.',
+  },
+  co_el_03: {
+    p: 'Patient assis.',
+    m: 'Avant-bras pronation, flexion passive du poignet, coude en extension.',
+    s: "Douleur à l'épicondyle latéral.",
+  },
+  co_el_04: {
+    p: 'Patient assis, coude en extension ou fléchi à 90°, avant-bras en pronation, poignet en position neutre.',
+    m: "Stabilisez l'avant-bras d'une main. Demandez au patient d'étendre le majeur ; appliquez une résistance vers le bas sur la face dorsale de la phalange proximale du majeur. Palpez l'épicondyle latéral.",
+    s: "Douleur reproduite à l'épicondyle latéral.",
+  },
+  co_el_05: {
+    p: 'Ensemble de tests.',
+    m: 'Tests de Cook/Cleland, Hegedus, Huisstede : liste de noms de chercheurs, sans manœuvre unique standardisable.',
+    s: 'Selon les études.',
+  },
+  co_em_01: {
+    p: 'Patient assis.',
+    m: "Palpez l'épitrochlée puis résistez à la flexion et pronation du poignet.",
+    s: "Douleur à l'épitrochlée.",
+  },
+  co_nu_01: {
+    p: 'Patient assis.',
+    m: 'Percutez le nerf ulnaire dans la gouttière épitrochléo-olécrânienne.',
+    s: "Fourmillements dans l'annulaire et l'auriculaire.",
+  },
+  co_nu_02: {
+    p: 'Patient assis.',
+    m: 'Fléchissez complètement le coude, poignet en extension, et maintenez (30 s à 3 min selon les études ; 1 min en pratique).',
+    s: "Fourmillements ou engourdissement dans l'annulaire et l'auriculaire.",
+  },
+  co_nu_03: {
+    p: 'Patient assis, coude fléchi à environ 20° (flexion légère).',
+    m: 'Appliquez une pression directe ferme avec le pouce sur le nerf ulnaire dans la gouttière épitrochléo-olécrânienne, pendant 60 secondes.',
+    s: 'Reproduction des fourmillements ou paresthésies dans le territoire ulnaire (annulaire et auriculaire).',
+  },
+  co_nu_04: {
+    p: 'Patient assis, coudes fléchis à 90°.',
+    m: 'Grattez la peau sur le trajet du nerf puis demandez une rotation externe des bras contre résistance.',
+    s: 'Perte transitoire de la résistance (« collapse »).',
+  },
+  pm_cc_01: {
+    p: 'Patient assis, coudes fléchis, avant-bras verticaux.',
+    m: "Laissez les poignets tomber librement en flexion complète par gravité, sans forcer, mains sans contact. Maintenez 30 à 60 s. (Variante modifiée : dos des mains l'un contre l'autre, poignets en flexion forcée.)",
+    s: "Reproduction ou aggravation des fourmillements ou paresthésies dans le territoire du nerf médian (pouce, index, majeur et moitié radiale de l'annulaire).",
+  },
+  pm_cc_02: {
+    p: 'Patient assis, avant-bras en supination, poignet en position neutre.',
+    m: 'Percutez légèrement le nerf médian au niveau du canal carpien (pli de flexion du poignet).',
+    s: "Sensation de fourmillements ou décharges électriques dans le territoire du nerf médian (pouce, index, majeur et moitié radiale de l'annulaire).",
+  },
+  pm_cc_03: {
+    p: 'Patient assis, avant-bras en supination, poignet en position neutre.',
+    m: 'Appliquez une pression directe et ferme avec les deux pouces (ou un pouce) sur le canal carpien, entre les éminences thénar et hypothénar, au niveau du pli de flexion du poignet, pendant 30 secondes.',
+    s: 'Apparition de fourmillements, douleur ou paresthésies dans le territoire du nerf médian.',
+  },
+  pm_cc_04: {
+    p: 'Patient assis. Remettez-lui un schéma de la main (face palmaire et face dorsale) et demandez-lui de marquer les zones où il ressent des symptômes (fourmillements, engourdissement, douleur).',
+    m: 'Classez le diagramme selon les critères de Katz en quatre catégories : classique (symptômes dans au moins 2 des doigts 1, 2 ou 3, sans atteinte de la paume ni du dos de la main ; le 4e et le 5e doigt peuvent être inclus), probable (même distribution que classique mais avec atteinte palmaire autorisée, sauf si limitée au versant ulnaire), possible (symptômes dans au moins 1 des doigts 1, 2 ou 3), improbable (aucun symptôme dans les doigts 1, 2 ou 3).',
+    s: 'Diagramme classé « classique » ou « probable » selon Katz (sensibilité 80 %, spécificité 90 %).',
+  },
+  pm_cc_05: {
+    p: 'Ensemble.',
+    m: 'Examen clinique selon Mondelli / Ashworth : référence à des auteurs, pas une manœuvre clinique identifiable.',
+    s: 'Selon les études.',
+  },
+  pm_cc_06: {
+    p: 'Ensemble.',
+    m: "Tests de provocation (Phalen, Durkan, etc.) comparés à l'électrodiagnostic : pas une manœuvre unique identifiable.",
+    s: "Selon l'étude.",
+  },
+  pm_dq_01: {
+    p: 'Patient assis, avant-bras en position neutre, main au bord de la table, poignet en légère inclinaison cubitale.',
+    m: "Saisissez le pouce du patient et fléchissez-le passivement dans la paume de la main. Maintenez cette position et inclinez passivement le poignet en direction cubitale. (Ceci est le test de Finkelstein, distinct du test d'Eichhoff.)",
+    s: 'Douleur vive reproduite à la face radiale du poignet (sur la styloïde radiale, premier compartiment dorsal).',
+  },
+  pm_dq_02: {
+    p: 'Patient assis, poignet en flexion maximale, pouce en abduction (écarté).',
+    m: "Demandez au patient de maintenir le poignet en flexion maximale et le pouce en abduction. Résistez à l'abduction du pouce (contraction isométrique). Le test est positif si la douleur habituelle est reproduite immédiatement.",
+    s: "Douleur reproduite sur la face radiale du poignet, au niveau du premier compartiment dorsal (tendons de l'abductor pollicis longus et de l'extensor pollicis brevis).",
+  },
+  pm_sl_01: {
+    p: 'Patient assis.',
+    m: "Appuyez sur le tubercule du scaphoïde en déplaçant le poignet de l'inclinaison cubitale à radiale.",
+    s: 'Douleur ou ressaut.',
+  },
+  pm_tf_01: {
+    p: 'Patient assis.',
+    m: 'Appuyez sur la fovéa entre la styloïde ulnaire et le pisiforme.',
+    s: 'Douleur.',
+  },
+  pm_tf_02: {
+    p: 'Patient assis.',
+    m: 'Compression axiale du poignet en inclinaison cubitale avec rotation.',
+    s: 'Douleur ou clic.',
+  },
+  pm_al_01: {
+    p: 'Patient assis, main à hauteur du cœur.',
+    m: "Comprimez radiale et ulnaire ; demandez 10 ouvertures-fermetures du poing ; main ouverte, relâchez une artère puis l'autre.",
+    s: "Retour de la couleur de la main trop lent (plus de 5 à 6 s) : l'artère relâchée ne suffit pas.",
+  },
+  thx_cv_palp_mob: {
+    p: 'Patient assis ou couché sur le dos.',
+    m: "Posez les mains sur la cage thoracique ou sur les côtes ciblées et sentez le mouvement à l'inspiration et à l'expiration profondes ; comparez les côtés.",
+    s: "Mouvement diminué ou asymétrique d'une côte ou d'un côté (fiabilité faible, donnée d'orientation seulement).",
+  },
+  thx_cv_pain_prov: {
+    p: 'Patient en procubitus.',
+    m: "Pression postéro-antérieure douce sur la côte ou sur l'angle costal, puis sur l'articulation costo-vertébrale.",
+    s: 'Reproduction de la douleur habituelle.',
+  },
+  thx_cv_resp: {
+    p: 'Patient assis ou couché sur le dos.',
+    m: 'Mains à plat sur les côtes basses (« anse de seau ») ou sur le haut du thorax (« bras de pompe ») : observez et sentez le mouvement pendant la respiration.',
+    s: 'Mouvement diminué, retardé ou asymétrique.',
+  },
+  thx_fx_tender: {
+    p: 'Patient assis ou couché.',
+    m: "Palpez la côte du bout du doigt, en suivant son trajet, puis comprimez le thorax d'avant en arrière à distance.",
+    s: 'Douleur osseuse précise à la palpation, ou douleur lointaine à la compression thoracique (fracture possible).',
+  },
+  thx_fx_deform: {
+    p: 'Patient torse nu ou en sous-vêtement.',
+    m: 'Observez la cage thoracique puis palpez doucement.',
+    s: "Marche d'escalier, mobilité anormale ou crépitation sous les doigts (fracture) : adresser pour imagerie.",
+  },
+  thx_fx_redflags: {
+    p: 'Interrogatoire.',
+    m: 'Recherchez traumatisme, dyspnée, fièvre, douleur non mécanique, antécédent de cancer, âge élevé.',
+    s: 'Un signe présent.',
+  },
+  thx_mech_repro: {
+    p: 'Patient assis.',
+    m: 'Faites bouger le rachis thoracique (flexion, extension, rotations, inspiration profonde) et palpez la paroi thoracique.',
+    s: 'Reproduction de la douleur habituelle par le mouvement ou la palpation = origine mécanique plus probable.',
+  },
+  thx_mech_motion_palp: {
+    p: 'Patient en procubitus.',
+    m: 'Pression postéro-antérieure sur les apophyses épineuses, étage par étage, en notant la raideur et la douleur.',
+    s: 'Raideur ou douleur reproduisant le symptôme (fiabilité faible).',
+  },
+  atm_dctmd_myalgie: {
+    p: 'Patient assis.',
+    m: 'Interrogatoire sur 30 jours (douleur de mâchoire modifiée par les mouvements) ; palpation du temporal et du masséter avec environ 1 kg de pression pendant 2 à 5 s selon le sous-type diagnostique.',
+    s: 'Douleur « familière » (celle dont se plaint le patient) à la palpation.',
+  },
+  atm_dctmd_arthralgie: {
+    p: 'Patient assis.',
+    m: "Palpez le pôle latéral de l'ATM (~0,5 kg, 5 s) et la région péri-polaire (~1 kg) ; faites ouvrir, fermer et bouger la mâchoire de côté.",
+    s: 'Douleur familière à la palpation ou aux mouvements.',
+  },
+  atm_ddr: {
+    p: 'Patient assis.',
+    m: 'Faites ouvrir, fermer et bouger la mâchoire en latéralité et en propulsion, ATM palpée. Antécédent de bruit articulaire dans les 30 jours.',
+    s: "Clic à l'ouverture OU à la fermeture ET clic en latéralité OU en propulsion, reproductible lors de l'examen.",
+  },
+  atm_ddsr_limit: {
+    p: 'Patient assis.',
+    m: "Mesurez l'ouverture buccale maximale assistée (recouvrement incisif inclus). Antécédent de blocage ayant gêné l'alimentation.",
+    s: 'Ouverture assistée < 40 mm avec antécédent de blocage.',
+  },
+  atm_ddsr_nolimit: {
+    p: 'Patient assis.',
+    m: "Mesurez l'ouverture buccale maximale assistée.",
+    s: "Antécédent de blocage mais ouverture normale ; critères d'imagerie surtout.",
+  },
+  atm_arthrose: {
+    p: 'Patient assis.',
+    m: 'Faites ouvrir, fermer et bouger la mâchoire latéralement, ATM palpée ou auscultée.',
+    s: 'Crépitation (bruit de « sable » ou de frottement).',
+  },
+  atm_bruits: {
+    p: 'Patient assis.',
+    m: 'Doigts sur les deux ATM devant le tragus ; faites ouvrir, fermer et bouger la mâchoire latéralement, en latéralité et en propulsion.',
+    s: "Clic ou crépitation perçus (noter à l'ouverture, à la fermeture, latéralité, propulsion, de quel côté).",
+  },
+  atm_ouverture: {
+    p: 'Patient assis.',
+    m: 'Faites ouvrir la bouche au maximum sans puis avec douleur, puis ouvrez passivement ; mesurez la distance entre incisives (ajoutez le recouvrement incisif).',
+    s: "Ouverture réduite (environ moins de 40 mm) ou douloureuse ; déviation à l'ouverture à noter.",
+  },
+  neu_reflexes: {
+    p: 'Patient assis, bras détendu, coude fléchi à ~90°.',
+    m: 'Frappez au marteau le tendon bicipital (C5-C6), tricipital (C7) et stylo-radial (C6) ; comparez les côtés.',
+    s: "Réflexe diminué ou aboli d'un côté (radiculopathie), ou vif / exagéré (atteinte centrale).",
+  },
+  neu_myotomes: {
+    p: 'Patient assis.',
+    m: "Testez la force contre résistance : C5 abduction d'épaule, C6 flexion du coude et extension du poignet, C7 extension du coude et flexion du poignet, C8 flexion des doigts, T1 écartement des doigts.",
+    s: "Faiblesse d'un myotome comparée à l'autre côté.",
+  },
+  neu_dermatomes: {
+    p: 'Patient assis, yeux fermés.',
+    m: 'Comparez toucher léger ou piqûre sur les dermatomes C5 à T1 (bras, main).',
+    s: "Hypoesthésie ou paresthésie dans le territoire d'une racine.",
+  },
+  neu_cluster_wainner: {
+    p: 'Combinaison de 4 tests déjà saisis (Spurling A, ULNT A, distraction, rotation < 60°).',
+    m: 'Pas de manœuvre à part : le compteur reprend les 4 résultats ci-dessus.',
+    s: "Les 4 positifs : probabilité de radiculopathie cervicale nettement augmentée (LR+ élevé dans l'étude).",
+  },
+  neu_hoffmann: {
+    p: 'Patient assis, main détendue.',
+    m: "Tenez le majeur ; d'une chiquenaude, faites claquer brusquement l'ongle vers le bas.",
+    s: "Flexion réflexe du pouce et de l'index = signe de Hoffmann (atteinte du neurone moteur central).",
+  },
+  neu_babinski: {
+    p: 'Patient couché sur le dos, jambe détendue.',
+    m: 'Passez lentement (5 à 6 secondes) un objet mousse le long du bord externe de la plante du pied, du talon vers les orteils, puis incurvez le trajet en dedans sous les orteils. Ne creusez pas dans la plante.',
+    s: 'Extension lente du gros orteil (dorsiflexion), avec ou sans écartement en éventail des autres orteils (signe de Babinski, atteinte du faisceau corticospinal).',
+  },
+  neu_inv_supinator: {
+    p: "Patient assis, avant-bras en semi-pronation, soutenu par l'examinateur pour assurer le relâchement.",
+    m: 'Percutez au marteau réflexe le tendon du brachio-radial, environ 5 à 8 cm au-dessus du poignet ou directement sur le processus styloïde du radius.',
+    s: 'Flexion des doigts et/ou extension du coude, avec contraction absente ou très diminuée du brachio-radial (signe du supinateur inversé, lésion médullaire C5-C6).',
+  },
+  neu_gait: {
+    p: 'Patient debout, sur 10 mètres au moins.',
+    m: 'Observez la marche : base élargie, raideur, pas brusques, démarche instable, marche sur la pointe.',
+    s: 'Anomalie nette de la marche = signe de possible myélopathie cervicale.',
+  },
+  neu_cluster_cook3: {
+    p: 'Combinaison de 5 critères déjà saisis (marche anormale, Hoffmann, supinateur inversé, Babinski, âge > 45 ans).',
+    m: 'Pas de manœuvre à part.',
+    s: '3 critères sur 5 ou plus : myélopathie cervicale très probable (peu sensible, très spécifique).',
+  },
+  neu_cluster_cook1: {
+    p: 'Combinaison des mêmes 5 critères.',
+    m: 'Pas de manœuvre à part.',
+    s: 'Au moins 1 sur 5 : peu spécifique ; 0 sur 5 : exclut presque la myélopathie.',
+  },
+  neu_slr: {
+    p: 'Patient couché sur le dos.',
+    m: 'Soulevez la jambe tendue ; dorsifléchissez la cheville pour sensibiliser.',
+    s: 'Douleur irradiée dans la jambe sous le genou, entre 30° et 70° environ.',
+  },
+  neu_slr_cross: {
+    p: 'Patient couché sur le dos.',
+    m: 'Soulevez la jambe NON douloureuse.',
+    s: 'Douleur de la jambe opposée (hernie discale probable ; très spécifique).',
+  },
+  neu_slump_dis: {
+    p: 'Patient assis au bord de la table.',
+    m: 'Slump : voûtez le dos, fléchissez la nuque, étendez le genou, dorsifléchissez la cheville ; relâchez la nuque pour différencier.',
+    s: 'Reproduction des symptômes du patient, atténués quand la nuque est relâchée.',
+  },
+  neu_cauda: {
+    p: 'Interrogatoire et examen ciblé.',
+    m: 'Demandez : anesthésie en selle, troubles urinaires ou intestinaux, faiblesse des deux jambes ; testez la sensibilité périnéale et la force.',
+    s: 'Un seul signe présent : urgence, adresser immédiatement (ne pas manipuler).',
+  },
+  nd_ulnt1: {
+    p: 'Patient couché sur le dos, épaule au bord de la table.',
+    m: "Abaissez la ceinture scapulaire, amenez l'épaule en abduction à 110°, placez le coude à 90° et mettez l'épaule en rotation externe, supinez l'avant-bras, étendez le poignet et les doigts, puis terminez par l'extension du coude. Ajoutez l'inclinaison cervicale controlatérale pour différencier.",
+    s: "Reproduction des symptômes du patient, modifiés par l'inclinaison cervicale (différenciation structurelle).",
+  },
+  nd_ulnt2: {
+    p: 'Patient couché sur le dos, épaule au bord de la table.',
+    m: "Abaissez la ceinture scapulaire, placez l'épaule en rotation interne, étendez le coude, prononcez l'avant-bras, fléchissez le poignet en inclinaison ulnaire, fléchissez les doigts et le pouce (ULNT2b, nerf radial). Ajoutez l'inclinaison cervicale controlatérale pour différencier.",
+    s: 'Reproduction des symptômes du patient, modifiés par la position de la nuque (différenciation structurelle).',
+  },
+  nd_ulnt3: {
+    p: 'Patient couché sur le dos, épaule au bord de la table.',
+    m: "Abaissez la ceinture scapulaire, placez l'épaule en rotation externe, abduction et flexion du coude à 90°, prononcez l'avant-bras, étendez le poignet en inclinaison radiale, étendez les doigts et le pouce, puis fléchissez le coude en amenant les doigts vers la base du cou. Ajoutez l'inclinaison cervicale controlatérale pour différencier.",
+    s: 'Reproduction des symptômes du patient, modifiés par la position de la nuque (différenciation structurelle).',
+  },
+  nd_slr_nd: {
+    p: 'Patient couché sur le dos.',
+    m: 'Soulevez la jambe tendue, en ajoutant des variantes (dorsiflexion, inversion, flexion de nuque) pour déplacer la tension sur le nerf et non sur le muscle.',
+    s: 'Les symptômes changent avec les variantes éloignées de la zone douloureuse (différenciation neurale).',
+  },
+  nd_slump: {
+    p: 'Patient assis au bord de la table.',
+    m: 'Slump complet (dos voûté, nuque fléchie, genou étendu, cheville en dorsiflexion) puis relâchez la nuque.',
+    s: 'Symptômes reproduits et atténués par le relâchement de la nuque.',
+  },
+  nd_pkb: {
+    p: 'Patient en procubitus.',
+    m: "Fléchissez le genou en maintenant la hanche à plat, puis ajoutez l'extension de hanche.",
+    s: "Douleur ou tiraillement à la face antérieure de la cuisse (nerf fémoral), comparé à l'autre côté.",
+  },
+};
+
 const OSTEO_QUALITE = {
   ma: 'méta-analyse',
   rs: 'revue systématique',
@@ -2537,16 +3295,40 @@ function _oxEtiq(t) {
   );
 }
 
+function _osteoInfobulle(tid) {
+  const d = OSTEO_DESCRIPTIONS[tid];
+  if (!d) return '';
+  const m =
+    _oEsc(d.p) +
+    '<br><br><strong>Manœuvre :</strong> ' +
+    _oEsc(d.m) +
+    '<br><br><strong>Positif si :</strong> ' +
+    _oEsc(d.s);
+  return (
+    '<div class="osteo-info-tip">' +
+    m +
+    '<br><br><em>Description indicative, à adapter à votre pratique.</em></div>'
+  );
+}
+
 function _oxTest(reg, t) {
   const k = 'os_ex_' + reg.id + '_' + t.id;
   const nom = _oEsc(t.fr) + (t.en ? ' <small>(' + _oEsc(t.en) + ')</small>' : '');
   const sesp = _osteoDonnees(t.id);
   const tip = sesp ? ' title="' + _oEsc(sesp.src + (sesp.rem ? ' — ' + sesp.rem : '')) + '"' : '';
+  const infob = OSTEO_DESCRIPTIONS[t.id]
+    ? ' <button class="osteo-i-btn" type="button" data-osteo-tid="' +
+      _oEsc(t.id) +
+      '" aria-label="Description du test : ' +
+      _oEsc(t.fr) +
+      '">&#9432;</button>'
+    : '';
   return (
     '<div class="osteo-test" data-test="' +
     _oEsc(t.id) +
     '"><div class="osteo-test-n"><span class="osteo-rang"></span>' +
     nom +
+    infob +
     ' ' +
     _oxEtiq(t) +
     ' <span class="osteo-se"' +
