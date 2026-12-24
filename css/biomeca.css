@@ -1902,6 +1902,32 @@ textarea.osteo-inp { line-height:1.5; resize:vertical; }
 .osteo-suite { margin:6px 0 4px 18px; padding:0; }
 .osteo-suite li { margin:2px 0; }
 .osteo-pr { display:inline-block; font-size:10.5px; font-weight:700; color:var(--mut); border:1px solid var(--bord); border-radius:6px; padding:0 6px; white-space:nowrap; }
+
+/* Bouton « i » des descriptions cliniques */
+.osteo-i-btn {
+  display:inline-flex; align-items:center; justify-content:center;
+  width:20px; height:20px; border-radius:50%;
+  border:1.5px solid var(--mut); background:var(--card);
+  color:var(--mut); font-size:13px; font-style:normal; font-weight:700;
+  cursor:pointer; line-height:1; padding:0; margin-left:4px;
+  vertical-align:middle; user-select:none;
+  transition:color .15s, border-color .15s, background .15s;
+}
+.osteo-i-btn:hover, .osteo-i-btn:focus-visible {
+  color:var(--osteo-encre); border-color:var(--osteo-encre);
+  background:var(--osteo-encre);
+}
+.osteo-i-btn:focus-visible { outline:2px solid var(--osteo-encre); outline-offset:2px; }
+
+.osteo-info-tip {
+  max-width:460px; font-size:12.5px; line-height:1.55;
+  color:var(--txt); background:var(--card); border:1px solid var(--bord);
+  border-radius:8px; padding:10px 14px;
+  box-shadow:var(--ombre-haute);
+  pointer-events:auto; z-index:100;
+}
+.osteo-info-tip strong { color:var(--osteo-encre); font-size:11.5px; display:inline-block; margin-top:1px; }
+.osteo-info-tip em { font-size:11px; color:var(--mut); }
 @media (max-width:700px) {
   .osteo-page { padding:14px 12px 32px; }
   .osteo-onglets { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scroll-snap-type:x proximity; padding-bottom:10px; }

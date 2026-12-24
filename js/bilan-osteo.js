@@ -1,4 +1,4 @@
-/* global _osteoHtmlObservation, _osteoHtmlExamen, _osteoMajExamen -- js/bilan-osteo-examen.js (chargé après ce fichier) */
+/* global _osteoHtmlObservation, _osteoHtmlExamen, _osteoMajExamen, _osteoInfobulle, OSTEO_DESCRIPTIONS -- js/bilan-osteo-examen.js (chargé après ce fichier) */
 /* global currentPatient, patients, savePatients, selectPatient, nav, renderPatientList, showAccessRestrictedModal, _etatSauvegarde, _updateBilanHeaders, _todayISO */
 /* global _intentionalReduction:writable */
 /* exported _intentionalReduction, creerBilanOsteo, ouvrirBilanOsteo, abandonnerBilanOsteo, finalizeBilanOsteo, supprimerBilanOsteo, saveOsteoBilan, showOsteoSection, syncOpenedBilanOsteoToHistory */
@@ -675,6 +675,82 @@ function _osteoMonterPage() {
       '</div>'
   ).join('');
   corps.dataset.monte = '1';
+  // Bouton « i » : infobulle au survol (desktop) ou au clic/appui (tablette/téléphone).
+  // Robustesse : mouseover/mouseout (événements qui remontent, contrairement à
+  // mouseenter/mouseleave mal gérés par Safari) et position:fixed (coordonnées
+  // fenêtre, insensible au défilement de la section).
+  if (typeof OSTEO_DESCRIPTIONS !== 'undefined' && typeof _osteoInfobulle === 'function') {
+    const page = document.getElementById('pg-osteo');
+    if (page && !page.dataset.osteoI) {
+      page.dataset.osteoI = '1';
+      let tipEl = null;
+      const montrer = (btn) => {
+        if (!tipEl) {
+          tipEl = document.createElement('div');
+          tipEl.className = 'osteo-info-tip';
+          tipEl.style.position = 'fixed';
+          tipEl.style.display = 'none';
+          document.body.appendChild(tipEl);
+        }
+        const tid = btn.getAttribute('data-osteo-tid');
+        const html = _osteoInfobulle(tid);
+        if (!html) return;
+        tipEl.innerHTML = html;
+        const r = btn.getBoundingClientRect();
+        tipEl.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 478)) + 'px';
+        tipEl.style.top = r.bottom + 6 + 'px';
+        tipEl.style.display = '';
+        btn._osteoTip = true;
+      };
+      const cacher = () => {
+        if (tipEl) tipEl.style.display = 'none';
+      };
+      // Survol : mouseover (remonte dans le DOM) ; on ne masque qu'en quittant le bouton.
+      page.addEventListener('mouseover', (e) => {
+        const btn = e.target.closest('.osteo-i-btn');
+        if (btn) montrer(btn);
+      });
+      page.addEventListener('mouseout', (e) => {
+        const btn = e.target.closest('.osteo-i-btn');
+        if (btn && btn._osteoTip) {
+          btn._osteoTip = false;
+          cacher();
+        }
+      });
+      page.addEventListener('focusin', (e) => {
+        const btn = e.target.closest('.osteo-i-btn');
+        if (btn) montrer(btn);
+      });
+      page.addEventListener('focusout', (e) => {
+        const btn = e.target.closest('.osteo-i-btn');
+        if (btn) cacher();
+      });
+      // Clic/appui : bascule (tablette/téléphone).
+      page.addEventListener('click', (e) => {
+        const btn = e.target.closest('.osteo-i-btn');
+        if (!btn) return;
+        e.stopPropagation();
+        if (btn._osteoTip) {
+          btn._osteoTip = false;
+          cacher();
+        } else {
+          montrer(btn);
+        }
+      });
+      // Clic hors de la bulle : fermer.
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.osteo-i-btn') && !e.target.closest('.osteo-info-tip')) {
+          cacher();
+        }
+      });
+      // Touche Échap.
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && tipEl && tipEl.style.display !== 'none') {
+          tipEl.style.display = 'none';
+        }
+      });
+    }
+  }
 }
 
 /* ---------- 3. Lecture / écriture des champs ---------- */
