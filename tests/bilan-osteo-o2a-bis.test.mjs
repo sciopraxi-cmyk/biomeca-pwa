@@ -78,13 +78,17 @@ describe('Rapports de vraisemblance et rapport de cotes (DOR)', () => {
 });
 
 describe('Données Se / Sp : intégrité', () => {
-  it('chaque entrée a se et sp entre 0 et 100, une qualité connue et une source', () => {
+  it('chaque entrée a se et sp entre 0 et 100 (ou absents), une qualité connue et une source', () => {
     Object.entries(SESP).forEach(([id, s]) => {
-      expect(s.se, id).toBeGreaterThanOrEqual(0);
-      expect(s.se, id).toBeLessThanOrEqual(100);
-      expect(s.sp, id).toBeGreaterThanOrEqual(0);
-      expect(s.sp, id).toBeLessThanOrEqual(100);
-      expect(['ma', 'e', 's'], id).toContain(s.q);
+      // O2b : une valeur peut manquer (null) ou être une plage (seTxt), jamais les deux valeurs absentes.
+      [s.se, s.sp].forEach((v) => {
+        if (v !== null) {
+          expect(v, id).toBeGreaterThanOrEqual(0);
+          expect(v, id).toBeLessThanOrEqual(100);
+        }
+      });
+      expect(s.se !== null || s.sp !== null || !!s.seTxt, id).toBe(true);
+      expect(['ma', 'rs', 'e', 's'], id).toContain(s.q);
       expect(s.src.length, id).toBeGreaterThan(8);
     });
   });
@@ -107,7 +111,8 @@ describe('Données Se / Sp : intégrité', () => {
           reg.tests.some((t) => t.id === id),
           p.id + '/' + id
         ).toBe(true);
-        expect(SESP[id].p, id).toBe(p.id);
+        // O2b : un test sans aucun chiffre lu n'a pas d'entrée (« Se / Sp non établies »).
+        if (SESP[id]) expect(SESP[id].p, id).toBe(p.id);
       });
     });
   });
@@ -116,7 +121,9 @@ describe('Données Se / Sp : intégrité', () => {
     expect(new Set(tous).size).toBe(tous.length);
   });
   it('seuls les tests sans chiffre trouvé n’ont pas d’entrée : flexion cranio-cervicale et endurance', () => {
-    const sans = REG.flatMap((r) => r.tests.map((t) => t.id)).filter((id) => !SESP[id]);
+    const sans = REG.filter((r) => ['cerv', 'lomb', 'bass', 'epau'].includes(r.id))
+      .flatMap((r) => r.tests.map((t) => t.id))
+      .filter((id) => !SESP[id]);
     expect(sans.sort()).toEqual(['endur', 'flexcc']);
     expect(run(`_osteoSeSpTexte('flexcc')`)).toBe('(Se / Sp non établies)');
     expect(run(`_osteoSeSpTexte('endur')`)).toBe('(Se / Sp non établies)');
