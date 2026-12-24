@@ -1,7 +1,0 @@
-<!doctype html><meta charset="utf-8"><title>hote test</title><body style="background:#eee">
-<h1 id="h">Page hôte (test)</h1>
-<script type="module">
-import { ouvrirSemelle3D } from './js/semelle3d/index.js';
-window.__recus = []; window.__fermes = 0;
-window.ouvrir = (etat) => ouvrirSemelle3D({ etat, version: 'test', onEnregistrer: async (d) => { const b64 = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(d.png); }); window.__recus.push({ b64, etat: d.etat, resume: d.resume, pngTaille: d.png.size, pngType: d.png.type, l: d.largeur, h: d.hauteur, cote: d.cote, generique: d.generique }); }, onFermer: () => { window.__fermes++; } });
-</script>
