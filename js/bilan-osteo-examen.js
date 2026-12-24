@@ -707,6 +707,32 @@ function _osteoTemoinEtat(d, pid) {
   };
 }
 
+// Ordre d'affichage des tests d'une région : d'abord le test témoin de chaque pathologie, puis (une fois le témoin
+// coché + ou −) la suite proposée dans son ordre, puis les autres tests dans l'ordre d'origine.
+// Rend { ordre: [ids], rang: { id: 'temoin' | n } }. Les tests [C] ne sont jamais promus.
+function _osteoOrdreTests(d, regId) {
+  const reg = _osteoRegion(regId);
+  if (!reg) return { ordre: [], rang: {} };
+  const ordre = [];
+  const rang = {};
+  const pas = OSTEO_PATHOLOGIES.filter((p) => p.reg === regId);
+  const etats = pas.map((pa) => _osteoTemoinEtat(d, pa.id)).filter((e) => e && e.temoin);
+  const ajoute = (id, r) => {
+    if (!ordre.includes(id) && reg.tests.some((t) => t.id === id)) {
+      ordre.push(id);
+      rang[id] = r;
+    }
+  };
+  etats.forEach((e) => ajoute(e.temoin.id, 'temoin'));
+  etats.forEach((e) => {
+    if (e.etat === 'plus' || e.etat === 'moins') e.suite.forEach((c, i) => ajoute(c.id, i + 1));
+  });
+  reg.tests.forEach((t) => {
+    if (!ordre.includes(t.id)) ordre.push(t.id);
+  });
+  return { ordre, rang };
+}
+
 function _osteoTemoinHtml(e) {
   if (!e) return '';
   if (e.etat === 'sans') {
@@ -863,7 +889,9 @@ function _oxTest(reg, t) {
   const sesp = _osteoDonnees(t.id);
   const tip = sesp ? ' title="' + _oEsc(sesp.src + ' — ' + sesp.rem) + '"' : '';
   return (
-    '<div class="osteo-test"><div class="osteo-test-n">' +
+    '<div class="osteo-test" data-test="' +
+    _oEsc(t.id) +
+    '"><div class="osteo-test-n"><span class="osteo-rang"></span>' +
     nom +
     ' ' +
     _oxEtiq(t) +
@@ -998,12 +1026,16 @@ function _oxRegion(reg) {
       '" class="osteo-bandeau info" role="status"></div>';
   });
   let h = deb;
-  h += _oxMobilite(reg);
   h += '<div class="osteo-sstitre osteo-titre">Tests</div>';
   h += _oNote(
     'Résultat + / − / non fait ; un test « non fait » ne compte jamais comme négatif. [A] [B] [C] : niveau de preuve ; * = étiquette provisoire, à contrôler.'
   );
-  h += reg.tests.map((t) => _oxTest(reg, t)).join('');
+  h +=
+    '<div id="osteo-tests-' +
+    reg.id +
+    '">' +
+    reg.tests.map((t) => _oxTest(reg, t)).join('') +
+    '</div>';
   if (reg.id === 'lomb') {
     h +=
       '<div class="osteo-sstitre osteo-titre">Mouvements répétés (préférence directionnelle) <span class="osteo-pr">[B]*</span></div>' +
@@ -1080,6 +1112,8 @@ function _oxRegion(reg) {
       '" class="osteo-bandeau info" role="status"></div>' +
       _oNote(_oEsc(reg.cluster.note));
   }
+  // Ordre : encadrés des tests témoins, tests, puis mobilité, (vasculaire), palpation, commentaire.
+  h += _oxMobilite(reg);
   if (reg.id === 'cerv') h += _oxVasculaire();
   h += _oxPalpation(reg);
   h += _oTxt('os_ex_' + reg.id + '_com', 'Commentaire sur la région', { rows: 2 });
@@ -1192,6 +1226,26 @@ function _osteoMajExamen(d) {
     const e = _osteoTemoinEtat(d, pa.id);
     b.className = 'osteo-bandeau ' + (e && e.etat === 'plus' ? 'attention' : 'info');
     b.innerHTML = _osteoTemoinHtml(e);
+  });
+  OSTEO_REGIONS.forEach((reg) => {
+    const cont = document.getElementById('osteo-tests-' + reg.id);
+    if (!cont || !cont.children) return;
+    const { ordre, rang } = _osteoOrdreTests(d, reg.id);
+    const noeuds = Array.from(cont.children);
+    const actuel = noeuds.map((n) => n.getAttribute('data-test'));
+    if (actuel.join('|') !== ordre.join('|')) {
+      // Déplacement seulement si l'ordre change (sinon on perdrait le focus d'un champ en cours de saisie).
+      ordre.forEach((id) => {
+        const n = noeuds.find((x) => x.getAttribute('data-test') === id);
+        if (n) cont.appendChild(n);
+      });
+    }
+    noeuds.forEach((n) => {
+      const r = rang[n.getAttribute('data-test')];
+      const et = n.querySelector('.osteo-rang');
+      if (!et) return;
+      et.textContent = r === 'temoin' ? 'TEST TÉMOIN · ' : r ? 'SUITE n°' + r + ' · ' : '';
+    });
   });
   const v = _osteoVasculaire(d);
   set('osteo-vasc-res', v.niveau, _osteoVasculaireTexte(v));

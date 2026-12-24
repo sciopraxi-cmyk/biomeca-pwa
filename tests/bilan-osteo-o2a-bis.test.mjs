@@ -396,3 +396,121 @@ describe('Gabarit et mise à jour de l’écran pour le test témoin', () => {
     });
   });
 });
+
+describe('Ordre d’affichage des tests : témoin d’abord, puis la suite dans son ordre', () => {
+  const ordre = (d, reg) => J(`_osteoOrdreTests(${fx(d)}, '${reg}')`);
+  const k = (id, v) => ({ ['os_ex_bass_' + id + '_res']: v });
+  const originale = REG.find((r) => r.id === 'bass').tests.map((t) => t.id);
+  it('témoin pas encore coché : le témoin est premier, le reste garde l’ordre d’origine', () => {
+    const o = ordre({}, 'bass');
+    expect(o.ordre[0]).toBe('thigh');
+    expect(o.rang.thigh).toBe('temoin');
+    expect(o.ordre.slice(1)).toEqual(originale.filter((x) => x !== 'thigh'));
+    expect([...o.ordre].sort()).toEqual([...originale].sort());
+  });
+  it('témoin positif : suite par spécificité décroissante, juste après le témoin', () => {
+    const o = ordre(k('thigh', 'plus'), 'bass');
+    expect(o.ordre.slice(0, 6)).toEqual(['thigh', 'dist', 'gaen', 'faber', 'sacr', 'comp']);
+    expect(o.rang.dist).toBe(1);
+    expect(o.rang.comp).toBe(5);
+  });
+  it('témoin négatif : suite par sensibilité décroissante', () => {
+    const o = ordre(k('thigh', 'moins'), 'bass');
+    const attendu = ids(etat(k('thigh', 'moins'), 'sij').suite);
+    expect(o.ordre.slice(1, 1 + attendu.length)).toEqual(attendu);
+  });
+  it('témoin « non fait » : aucune suite promue ; aucun test [C] promu ; aucun test perdu ni doublé', () => {
+    const o = ordre(k('thigh', 'nf'), 'bass');
+    expect(Object.values(o.rang)).toEqual(['temoin']);
+    for (const r of REG) {
+      const x = ordre(k('thigh', 'plus'), r.id);
+      expect(x.ordre.length).toBe(r.tests.length);
+      expect(new Set(x.ordre).size).toBe(r.tests.length);
+      Object.keys(x.rang).forEach((id) => expect(r.tests.find((t) => t.id === id).p).not.toBe('C'));
+    }
+  });
+  it('région inconnue : liste vide', () => {
+    expect(ordre({}, 'zzz').ordre).toEqual([]);
+  });
+});
+
+describe('Écran : les blocs de tests sont réellement déplacés dans le DOM, une seule fois', () => {
+  function faux(regId, idsTests) {
+    const noeuds = idsTests.map((id) => {
+      const et = { textContent: '' };
+      return {
+        id,
+        et,
+        getAttribute: (a) => (a === 'data-test' ? id : null),
+        querySelector: () => et,
+      };
+    });
+    const cont = {
+      children: noeuds.slice(),
+      deplacements: 0,
+      appendChild(n) {
+        this.deplacements++;
+        this.children = this.children.filter((x) => x !== n).concat([n]);
+      },
+    };
+    const doc = {
+      getElementById: (i) => (i === 'osteo-tests-' + regId ? cont : null),
+      querySelectorAll: () => [],
+    };
+    return { cont, doc, noeuds };
+  }
+  it('après « + » sur le témoin : ordre DOM = témoin, suite, autres ; étiquettes posées ; 2e appel identique = aucun déplacement', () => {
+    const reg = REG.find((r) => r.id === 'bass');
+    const { cont, doc } = faux(
+      'bass',
+      reg.tests.map((t) => t.id)
+    );
+    const c = monter(doc);
+    const d = { os_ex_bass_thigh_res: 'plus' };
+    vm.runInContext(`_osteoMajExamen(${fx(d)})`, c);
+    expect(cont.children.slice(0, 3).map((n) => n.id)).toEqual(['thigh', 'dist', 'gaen']);
+    expect(cont.children[0].et.textContent).toContain('TEST TÉMOIN');
+    expect(cont.children[1].et.textContent).toContain('SUITE n°1');
+    const n1 = cont.deplacements;
+    expect(n1).toBeGreaterThan(0);
+    vm.runInContext(`_osteoMajExamen(${fx(d)})`, c);
+    expect(cont.deplacements).toBe(n1);
+  });
+});
+
+describe('Ordre des blocs d’une région : encadrés témoins, tests, puis mobilité, palpation', () => {
+  it('pour chaque région : témoin < Tests < premier test < mobilité < palpation < commentaire', () => {
+    const ex = run('_osteoHtmlExamen()');
+    let avecMob = 0;
+    let sansMob = 0;
+    for (const r of REG) {
+      const debut = ex.indexOf('id="osteo-region-' + r.id + '"');
+      const suivants = REG.map((x) => ex.indexOf('id="osteo-region-' + x.id + '"')).filter(
+        (i) => i > debut
+      );
+      const fin = suivants.length ? Math.min(...suivants) : -1;
+      const bloc = fin === -1 ? ex.slice(debut) : ex.slice(debut, fin);
+      const apres = (m) => bloc.indexOf(m);
+      const iTemoin = apres('id="osteo-temoin-');
+      const iTests = apres('>Tests</div>');
+      const iMob = apres('Mobilité');
+      const iCom = apres('data-field="os_ex_' + r.id + '_com"');
+      if (iMob === -1) {
+        sansMob++;
+        continue; // région sans section Mobilité
+      }
+      avecMob++;
+      expect(iTemoin, r.id).toBeLessThan(iTests);
+      expect(iTests, r.id).toBeLessThan(
+        apres('name="os_ex_' + r.id + '_' + r.tests[r.tests.length - 1].id + '_res"')
+      );
+      expect(
+        apres('name="os_ex_' + r.id + '_' + r.tests[r.tests.length - 1].id + '_res"'),
+        r.id
+      ).toBeLessThan(iMob);
+      expect(iMob, r.id).toBeLessThan(iCom);
+    }
+    expect(avecMob).toBeGreaterThanOrEqual(3); // le test ne doit pas être vide
+    expect(avecMob + sansMob).toBe(REG.length);
+  });
+});

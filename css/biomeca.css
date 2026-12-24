@@ -1891,6 +1891,7 @@ textarea.osteo-inp { line-height:1.5; resize:vertical; }
 .osteo-region[open] { padding-bottom:12px; }
 .osteo-test { padding:8px 0; border-bottom:1px solid var(--bord); }
 .osteo-test-n { font-size:13px; font-weight:600; color:var(--txt); margin-bottom:6px; }
+.osteo-rang { font-size:11px; font-weight:700; color:var(--osteo-encre); letter-spacing:.3px; }
 .osteo-test-n small { font-weight:400; color:var(--mut); }
 .osteo-test-c { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
 .osteo-test-c .osteo-inp { width:auto; flex:1 1 160px; min-width:0; }
