@@ -55,7 +55,9 @@ describe('Lecture des scores (onglet Mesures)', () => {
   it('_osteoPsfsMoyenne est déjà fourni par bilan-osteo.js (aucune note → null)', () => {
     expect(run('_osteoPsfsMoyenne({})')).toBeNull();
     expect(run(`_osteoPsfsMoyenne({os_psfs_1_score:'6'})`)).toBe(6);
-    expect(run(`_osteoPsfsMoyenne({os_psfs_1_score:'3', os_psfs_2_score:'5', os_psfs_3_score:'6'})`)).toBeCloseTo(4.7, 1);
+    expect(
+      run(`_osteoPsfsMoyenne({os_psfs_1_score:'3', os_psfs_2_score:'5', os_psfs_3_score:'6'})`)
+    ).toBeCloseTo(4.7, 1);
   });
 });
 
@@ -106,7 +108,8 @@ describe('Variation vs bilan Initial', () => {
   it('ne modifie ni le bilan courant ni l’archive', () => {
     const d = dos(['os_nprs_actuelle', '5'], ['os_psfs_1_score', '6']);
     const ini = dos(['os_nprs_actuelle', '7'], ['os_psfs_1_score', '4']);
-    const a = fx(d), b = fx(ini);
+    const a = fx(d),
+      b = fx(ini);
     variation(d, ini);
     expect(fx(d)).toBe(a);
     expect(fx(ini)).toBe(b);
@@ -155,12 +158,8 @@ describe('Sens clinique et formatage', () => {
     expect(run("_osteoVariationLigne('nprs', 3, 7, 4)")).toBe(
       'variation +4 points ↑ · aggravation'
     );
-    expect(run("_osteoVariationLigne('nprs', 5, 5, 0)")).toBe(
-      'variation 0 points = · inchangé'
-    );
-    expect(run("_osteoVariationLigne('nprs', 1, 2, 1)")).toBe(
-      'variation +1 point ↑ · aggravation'
-    );
+    expect(run("_osteoVariationLigne('nprs', 5, 5, 0)")).toBe('variation 0 points = · inchangé');
+    expect(run("_osteoVariationLigne('nprs', 1, 2, 1)")).toBe('variation +1 point ↑ · aggravation');
     expect(run("_osteoVariationLigne('psfs', null, 4, null)")).toBe(
       'variation non calculable (—/10 → 4/10, valeur manquante)'
     );
@@ -215,7 +214,14 @@ describe('Affichages déduits (_osteoMajMesures)', () => {
     const ctx = monter(doc);
     ctx.currentPatient = {
       bilansOsteo: [
-        { label: 'Ostéo Initial', bilanDataOsteo: dos(['os_nprs_actuelle', '7'], ['os_psfs_1_score', '4'], ['os_psfs_2_score', '5']) },
+        {
+          label: 'Ostéo Initial',
+          bilanDataOsteo: dos(
+            ['os_nprs_actuelle', '7'],
+            ['os_psfs_1_score', '4'],
+            ['os_psfs_2_score', '5']
+          ),
+        },
       ],
     };
     run(
@@ -251,7 +257,10 @@ describe('Affichages déduits (_osteoMajMesures)', () => {
     ctx.currentPatient = {
       bilansOsteo: [{ bilanDataOsteo: dos(['os_psfs_1_act', 'a<b>&', 'os_psfs_1_score', '4']) }],
     };
-    run(`_osteoMajMesures(${fx(dos(['os_psfs_1_act', '<img src=x onerror=alert(1)>', 'os_psfs_1_score', '6']))})`, ctx);
+    run(
+      `_osteoMajMesures(${fx(dos(['os_psfs_1_act', '<img src=x onerror=alert(1)>', 'os_psfs_1_score', '6']))})`,
+      ctx
+    );
     expect(els['osteo-mesures-psfs'].innerHTML).not.toContain('<img');
     expect(els['osteo-mesures-psfs'].innerHTML).toContain('&lt;img');
     expect(els['osteo-mesures-variation'].innerHTML).not.toContain('<img');

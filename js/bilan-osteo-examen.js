@@ -3744,7 +3744,7 @@ function _osteoMesuresVariation(d, initial) {
     return {
       k: k,
       libelleActuel: (d && d['os_psfs_' + k + '_act']) || '',
-      libelleInitial: premier ? '' : (initial['os_psfs_' + k + '_act'] || ''),
+      libelleInitial: premier ? '' : initial['os_psfs_' + k + '_act'] || '',
       actuel: act,
       initial: ini,
       delta: _osteoDelta(act, ini),
@@ -3864,7 +3864,9 @@ function _osteoMajMesures(d) {
           k +
           ' :</strong> ' +
           _oEsc(lib) +
-          (n === null ? ' <span class="osteo-note">(non notée)</span>' : ' — ' + _osteoMesureFmt(n) + '/10') +
+          (n === null
+            ? ' <span class="osteo-note">(non notée)</span>'
+            : ' — ' + _osteoMesureFmt(n) + '/10') +
           '</div>'
         );
       })
