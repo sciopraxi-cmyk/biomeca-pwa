@@ -1,4 +1,4 @@
-/* global currentPatient, _oEsc, _oChk, _oTxt, _oBloc, _oNote */
+/* global currentPatient, _oEsc, _oChk, _oTxt, _oBloc, _oNote, _osteoPsfsMoyenne */
 // ============================================================================
 // Bilan ostéopathique — lot O2a : onglet 4 (observation et fonction) et
 // onglet 5 (examen par région : cervical, lombaire, bassin / sacro-iliaque,
@@ -3699,4 +3699,232 @@ function _osteoMajExamen(d) {
       )
       .join('');
   }
+}
+
+/* ============================================================================
+   O2c — Onglet 6 « Mesures » (NPRS + PSFS, score et variation) — lot O2c
+   Lecture seule : consolide les mesures déjà saisies en Anamnèse
+   (os_nprs_* et os_psfs_*), calcule le score et la variation vs bilan Initial
+   (bilansOsteo[0]). Aucune nouvelle clé dans bilanDataOsteo : la variation est
+   calculée à l'affichage. NDI/ODI/QuickDASH non embarqués (licence).
+   ============================================================================ */
+
+// Seuils de changement cliniquement important (MCID), vérifiés en ligne le 25/12/2026 :
+// NPRS : baisse >= 2 points (Ostelo 2008, Spine — MIC du NRS 0-10 = 2, ou -30 %).
+// PSFS : hausse >= 2 points du score moyen (Stratford 1995 — MDC = 2 pts ;
+//   Abbott & Schmitt 2014, JOSPT — MCID 1,3 à 2,7). On retient 2 points pour les deux.
+const OSTEO_MCID = { nprs: 2, psfs: 2 };
+
+// Lit une valeur 0-10 (select) comme nombre ; null si absente, vide ou non numérique.
+function _osteoNum(o, k) {
+  if (!o) return null;
+  const v = o[k];
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(v);
+  return isNaN(n) ? null : n;
+}
+
+// Delta entre deux scores : null si l'un manque, sinon arrondi au dixième.
+function _osteoDelta(actuel, initial) {
+  if (actuel === null || initial === null) return null;
+  return Math.round((actuel - initial) * 10) / 10;
+}
+
+// Structure de variation du bilan en cours vs bilan Initial.
+// initial : objet bilanDataOsteo du premier bilan archivé, ou null (premier bilan).
+function _osteoMesuresVariation(d, initial) {
+  const premier = initial === null || initial === undefined;
+  const nprsAct = _osteoNum(d, 'os_nprs_actuelle');
+  const nprsIni = premier ? null : _osteoNum(initial, 'os_nprs_actuelle');
+  const psfsAct = _osteoPsfsMoyenne(d);
+  const psfsIni = premier ? null : _osteoPsfsMoyenne(initial);
+  const activites = [1, 2, 3].map((k) => {
+    const act = _osteoNum(d, 'os_psfs_' + k + '_score');
+    const ini = premier ? null : _osteoNum(initial, 'os_psfs_' + k + '_score');
+    return {
+      k: k,
+      libelleActuel: (d && d['os_psfs_' + k + '_act']) || '',
+      libelleInitial: premier ? '' : initial['os_psfs_' + k + '_act'] || '',
+      actuel: act,
+      initial: ini,
+      delta: _osteoDelta(act, ini),
+    };
+  });
+  return {
+    premier: premier,
+    nprs: { actuel: nprsAct, initial: nprsIni, delta: _osteoDelta(nprsAct, nprsIni) },
+    psfs: { actuel: psfsAct, initial: psfsIni, delta: _osteoDelta(psfsAct, psfsIni) },
+    activites: activites,
+  };
+}
+
+// Le delta atteint-il le seuil d'amélioration cliniquement importante ?
+function _osteoMcidNprs(delta) {
+  return delta !== null && delta <= -OSTEO_MCID.nprs;
+}
+function _osteoMcidPsfs(delta) {
+  return delta !== null && delta >= OSTEO_MCID.psfs;
+}
+
+// Sens clinique du delta : une baisse = mieux pour la douleur (NPRS), une hausse = mieux
+// pour la fonction (PSFS). 'mieux' | 'pire' | 'stable'.
+function _osteoSens(delta, nature) {
+  if (delta === null || delta === 0) return 'stable';
+  const mieux = nature === 'nprs' ? delta < 0 : delta > 0;
+  return mieux ? 'mieux' : 'pire';
+}
+
+// Nombre en français (virgule décimale, « — » si null) ; signe « + » explicite en mode delta.
+function _osteoMesureFmt(n, delta) {
+  if (n === null) return '—';
+  const s = String(n).replace('.', ',');
+  return delta && n > 0 ? '+' + s : s;
+}
+
+// Ligne de variation : « variation −3 points ↓ · amélioration ».
+// nature : 'nprs' (baisse = mieux) ou 'psfs' (hausse = mieux).
+function _osteoVariationLigne(nature, ini, act, delta) {
+  if (delta === null) {
+    return (
+      'variation non calculable (' +
+      _osteoMesureFmt(ini) +
+      '/10 → ' +
+      _osteoMesureFmt(act) +
+      '/10, valeur manquante)'
+    );
+  }
+  const fl = delta > 0 ? '↑' : delta < 0 ? '↓' : '=';
+  const sens = _osteoSens(delta, nature);
+  const lib = { mieux: 'amélioration', pire: 'aggravation', stable: 'inchangé' }[sens];
+  return (
+    'variation ' +
+    _osteoMesureFmt(delta, true) +
+    ' point' +
+    (Math.abs(delta) === 1 ? '' : 's') +
+    ' ' +
+    fl +
+    ' · ' +
+    lib
+  );
+}
+
+// Gabarit statique de l'onglet : trois blocs remplis par _osteoMajMesures().
+function _osteoHtmlMesures() {
+  return (
+    _oNote(
+      'Les valeurs NPRS et PSFS se remplissent dans l’onglet Anamnèse. Ici elles sont affichées ' +
+        'en lecture seule, avec la variation depuis le bilan Initial — aucun champ à remplir.'
+    ) +
+    _oBloc('Intensité de la douleur (NPRS, 0 à 10)', '<div id="osteo-mesures-nprs"></div>') +
+    _oBloc('Activités importantes (PSFS, 0 à 10)', '<div id="osteo-mesures-psfs"></div>') +
+    _oBloc('Variation depuis le bilan Initial', '<div id="osteo-mesures-variation"></div>')
+  );
+}
+
+// Remplit l'onglet 6 à partir du bilan en cours (d = _osteoLireDOM()) et du premier
+// bilan archivé (currentPatient.bilansOsteo[0]). Lecture seule, aucune écriture.
+function _osteoMajMesures(d) {
+  const p = typeof currentPatient !== 'undefined' ? currentPatient : null;
+  const initial =
+    p && p.bilansOsteo && p.bilansOsteo.length ? p.bilansOsteo[0].bilanDataOsteo || null : null;
+  const v = _osteoMesuresVariation(d, initial);
+  const el = (id) => document.getElementById(id);
+
+  const nprs = el('osteo-mesures-nprs');
+  if (nprs) {
+    const champs = [
+      ['os_nprs_actuelle', 'Actuelle'],
+      ['os_nprs_moyenne', 'Moyenne 7 jours'],
+      ['os_nprs_pire', 'La pire'],
+      ['os_nprs_meilleure', 'La meilleure'],
+    ];
+    nprs.innerHTML =
+      '<div class="osteo-ligne">' +
+      champs
+        .map(
+          ([k, l]) =>
+            '<span class="osteo-mes"><strong>' +
+            l +
+            ' :</strong> ' +
+            _osteoMesureFmt(_osteoNum(d, k)) +
+            '/10</span>'
+        )
+        .join('') +
+      '</div>';
+  }
+
+  const psfs = el('osteo-mesures-psfs');
+  if (psfs) {
+    const lignes = [1, 2, 3]
+      .map((k) => {
+        const lib = d['os_psfs_' + k + '_act'] || '';
+        const n = _osteoNum(d, 'os_psfs_' + k + '_score');
+        return (
+          '<div class="osteo-ligne"><strong>Activité ' +
+          k +
+          ' :</strong> ' +
+          _oEsc(lib) +
+          (n === null
+            ? ' <span class="osteo-note">(non notée)</span>'
+            : ' — ' + _osteoMesureFmt(n) + '/10') +
+          '</div>'
+        );
+      })
+      .join('');
+    const m = v.psfs.actuel;
+    psfs.innerHTML =
+      lignes +
+      '<div class="osteo-bandeau info">Score PSFS (moyenne) : ' +
+      (m === null ? 'non renseigné' : _osteoMesureFmt(m) + ' / 10') +
+      '</div>';
+  }
+
+  const varEl = el('osteo-mesures-variation');
+  if (!varEl) return;
+  if (v.premier) {
+    varEl.innerHTML =
+      '<div class="osteo-bandeau info">Premier bilan : pas de variation à afficher.</div>';
+    return;
+  }
+  const ligneNprs =
+    '<div class="osteo-ligne"><strong>NPRS (douleur) :</strong> ' +
+    _osteoMesureFmt(v.nprs.initial) +
+    '/10 → ' +
+    _osteoMesureFmt(v.nprs.actuel) +
+    '/10 · ' +
+    _osteoVariationLigne('nprs', v.nprs.initial, v.nprs.actuel, v.nprs.delta) +
+    '</div>' +
+    (_osteoMcidNprs(v.nprs.delta)
+      ? '<div class="osteo-bandeau ok">✓ Amélioration cliniquement importante de la douleur (réduction ≥ 2 points).</div>'
+      : '');
+  const lignePsfs =
+    '<div class="osteo-ligne"><strong>PSFS (moyenne) :</strong> ' +
+    _osteoMesureFmt(v.psfs.initial) +
+    '/10 → ' +
+    _osteoMesureFmt(v.psfs.actuel) +
+    '/10 · ' +
+    _osteoVariationLigne('psfs', v.psfs.initial, v.psfs.actuel, v.psfs.delta) +
+    '</div>' +
+    (_osteoMcidPsfs(v.psfs.delta)
+      ? '<div class="osteo-bandeau ok">✓ Amélioration cliniquement importante de la fonction (gain ≥ 2 points).</div>'
+      : '');
+  const detail = v.activites
+    .map((a) => {
+      return (
+        '<div class="osteo-ligne">Act. ' +
+        a.k +
+        ' : ' +
+        _oEsc(a.libelleActuel || a.libelleInitial) +
+        ' — ' +
+        _osteoMesureFmt(a.initial) +
+        '/10 → ' +
+        _osteoMesureFmt(a.actuel) +
+        '/10 · ' +
+        _osteoVariationLigne('psfs', a.initial, a.actuel, a.delta) +
+        '</div>'
+      );
+    })
+    .join('');
+  varEl.innerHTML =
+    ligneNprs + lignePsfs + '<div class="osteo-sstitre">Détail par activité</div>' + detail;
 }
