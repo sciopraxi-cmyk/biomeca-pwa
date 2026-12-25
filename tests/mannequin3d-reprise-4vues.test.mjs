@@ -1,8 +1,8 @@
 // Reprise des résultats de « captures 4 vues » sur le mannequin 3D : fonctions pures (aucun WebGL, aucune donnée patient réelle).
 import { describe, it, expect, afterEach } from 'vitest';
-import { definirSeuils } from '../js/mannequin3d/mecanismes.js?v=v374';
-import { calculerReprise } from '../js/mannequin3d/reprise-4vues.js?v=v374';
-import { PAR_ID } from '../js/mannequin3d/parametres.js?v=v374';
+import { definirSeuils } from '../js/mannequin3d/mecanismes.js?v=v375';
+import { calculerReprise } from '../js/mannequin3d/reprise-4vues.js?v=v375';
+import { PAR_ID } from '../js/mannequin3d/parametres.js?v=v375';
 
 afterEach(() => definirSeuils(null));
 

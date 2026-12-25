@@ -50,6 +50,7 @@ export default [
       'js/biomeca.js',
       'js/bilan-osteo.js',
       'js/bilan-osteo-examen.js',
+      'js/bilan-osteo-o3.js',
       'js/storage.js',
       'js/admin.js',
     ],
