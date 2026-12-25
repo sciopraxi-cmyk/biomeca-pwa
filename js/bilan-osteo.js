@@ -1,4 +1,4 @@
-/* global _osteoHtmlObservation, _osteoHtmlExamen, _osteoHtmlMesures, _osteoHtmlSynthese, _osteoMajExamen, _osteoMajMesures, _osteoMajSynthese, _osteoInfobulle, OSTEO_DESCRIPTIONS -- js/bilan-osteo-examen.js / js/bilan-osteo-o3.js (chargés après ce fichier) */
+/* global _osteoHtmlObservation, _osteoHtmlExamen, _osteoHtmlMesures, _osteoHtmlSynthese, _osteoHtmlTraitement, _osteoMajExamen, _osteoMajMesures, _osteoMajSynthese, _osteoMajTraitement, _osteoInfobulle, OSTEO_DESCRIPTIONS -- js/bilan-osteo-examen.js / js/bilan-osteo-o3.js (chargés après ce fichier) */
 /* global currentPatient, patients, savePatients, selectPatient, nav, renderPatientList, showAccessRestrictedModal, _etatSauvegarde, _updateBilanHeaders, _todayISO */
 /* global _intentionalReduction:writable */
 /* exported _intentionalReduction, creerBilanOsteo, ouvrirBilanOsteo, abandonnerBilanOsteo, finalizeBilanOsteo, supprimerBilanOsteo, saveOsteoBilan, showOsteoSection, syncOpenedBilanOsteoToHistory */
@@ -209,7 +209,7 @@ const OSTEO_ONGLETS = [
   { n: 'Examen', lot: 'O2' },
   { n: 'Mesures', lot: 'O2c' },
   { n: 'Synthèse', lot: 'O3' },
-  { n: 'Traitement', lot: 'O3', prevu: 'séance par séance, réévaluation, effets indésirables' },
+  { n: 'Traitement', lot: 'O3' },
   { n: 'Programme', lot: 'O3', prevu: 'Programme du patient (exercices de la bibliothèque)' },
 ];
 
@@ -653,6 +653,7 @@ function _osteoMonterPage() {
     _osteoHtmlExamen(),
     _osteoHtmlMesures(),
     _osteoHtmlSynthese(),
+    _osteoHtmlTraitement(),
   ];
   document.getElementById('osteo-onglets').innerHTML = OSTEO_ONGLETS.map(
     (o, i) =>
@@ -856,6 +857,7 @@ function _osteoMajAffichages() {
   _osteoMajExamen(d);
   _osteoMajMesures(d);
   _osteoMajSynthese(d);
+  _osteoMajTraitement(d);
   const m = _osteoPsfsMoyenne(d);
   set(
     'osteo-psfs-moy',
