@@ -399,12 +399,13 @@ describe('Affichages déduits (_osteoMajExamen)', () => {
 
 describe('Câblage O2a (onglets, index.html, service worker, eslint)', () => {
   const html = lire('index.html');
-  it('les onglets 4 et 5 sont actifs, le 6 (mesures) reste à venir (O2c)', () => {
+  it('les onglets 4, 5 et 6 sont actifs, le 7 (synthèse) reste à venir (O3)', () => {
     const o = run('JSON.parse(JSON.stringify(OSTEO_ONGLETS))');
     expect(o[3].prevu).toBeUndefined();
     expect(o[4].prevu).toBeUndefined();
     expect(o[5]).toMatchObject({ n: 'Mesures', lot: 'O2c' });
-    expect(o[5].prevu).toBeTruthy();
+    expect(o[5].prevu).toBeUndefined();
+    expect(o[6].prevu).toBeTruthy();
     expect(o.length).toBe(9);
   });
   it('script chargé une seule fois, juste après bilan-osteo.js', () => {
