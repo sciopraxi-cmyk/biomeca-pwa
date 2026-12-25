@@ -1,4 +1,4 @@
-/* global saveOsteoBilan, _osteoOuvrirPage, _osteoADuContenu, _osteoMajAffichages, currentOpenedBilanOsteoIdx:writable -- js/bilan-osteo.js (chargé après ce fichier) */
+/* global saveOsteoBilan, _osteoOuvrirPage, _osteoADuContenu, _osteoMajAffichages, _osteoLireDOM, _osteoAutoContexte, currentOpenedBilanOsteoIdx:writable -- js/bilan-osteo.js (chargé après ce fichier) */
 
 
 // ══════════════════════════════════════════════════════
@@ -5084,7 +5084,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v377';
+const APP_BUILD = 'v378';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -26822,8 +26822,12 @@ function _progDefautPied(dateBilanISO) {
 // ── Chantier B lot 2 — « ✨ Proposer les exercices » dans les circuits Express (sport, posturo)
 // La logique (règles du praticien) est dans js/mannequin3d/exercices-auto.js (pure, testée). Ici : lecture du bilan,
 // aperçu avec cases à cocher, écriture dans les listes SEULEMENT après « Appliquer » ; jamais d'écrasement.
+// Préfixe des champs du « Programme du patient » selon le bilan.
+function _exoAutoPref(bilan) {
+  return bilan === 'sport' ? 'sp' : bilan === 'podo' ? 'pd' : bilan === 'osteo' ? 'os' : 'po';
+}
 function _exoAutoLignes(bilan) {
-  const pref = bilan === 'sport' ? 'sp' : (bilan === 'podo' ? 'pd' : 'po');
+  const pref = _exoAutoPref(bilan);
   const lignes = [];
   ['c1', 'c2'].forEach(function (c) {
     for (let i = 1; i <= 4; i++) {
@@ -26846,6 +26850,7 @@ function _exoAutoEtat(lignes) {
   });
 }
 function _exoAutoContexte(bilan) {
+  if (bilan === 'osteo') return _osteoAutoContexte(typeof _osteoLireDOM === 'function' ? _osteoLireDOM() : {}, currentPatient);
   if (bilan === 'podo') {
     const d = (currentPatient && currentPatient.bilanDataPodopediatrie) || {};
     const cc = function (k) { const e = document.querySelector('[data-field="' + k + '"]'); return !!(e && e.checked); };
@@ -26930,9 +26935,9 @@ function _exoAutoEcrire(lignes, e) {
 // Tous les textes du bilan ouvert (anamnèse, motif, diagnostic, conclusion, textes libres) : champs affichés + données enregistrées.
 function _exoAutoTextes(bilan) {
   const out = [];
-  const page = document.getElementById(bilan === 'sport' ? 'pg-bilan' : (bilan === 'podo' ? 'pg-podopediatrie' : 'pg-bilan-posturo'));
+  const page = document.getElementById(bilan === 'sport' ? 'pg-bilan' : (bilan === 'podo' ? 'pg-podopediatrie' : (bilan === 'osteo' ? 'pg-osteo' : 'pg-bilan-posturo')));
   if (page) page.querySelectorAll('textarea, input[type="text"], input:not([type])').forEach(function (e) { if (e.value && e.value.length < 20000) out.push(e.value); });
-  const d = bilan === 'sport' ? (typeof bilanData !== 'undefined' ? bilanData : null) : (currentPatient && (bilan === 'podo' ? currentPatient.bilanDataPodopediatrie : currentPatient.bilanDataPosturo));
+  const d = bilan === 'sport' ? (typeof bilanData !== 'undefined' ? bilanData : null) : (currentPatient && (bilan === 'podo' ? currentPatient.bilanDataPodopediatrie : (bilan === 'osteo' ? currentPatient.bilanDataOsteo : currentPatient.bilanDataPosturo)));
   (function parcourir(v, prof) {
     if (prof > 6 || v == null) return;
     if (typeof v === 'string') { if (v.length < 20000 && !/^data:/.test(v)) out.push(v); return; }
@@ -26956,13 +26961,13 @@ async function _exoAutoOuvrir(bilan) {
   resolues.forEach(function (p) { coches[p.cle] = true; });
   let pied = !!r.programmePied;
   let respi = true;
-  const prefP = bilan === 'sport' ? 'sp' : (bilan === 'podo' ? 'pd' : 'po');
+  const prefP = _exoAutoPref(bilan);
   // programmes de réathlétisation : cases du « Programme du patient » d'après les termes trouvés dans le bilan
   const patho = (M.detecterPathologies ? M.detecterPathologies(_exoAutoTextes(bilan)) : []).map(function (x) {
     const c = document.getElementById(prefP + '-prog-pat-' + x.cle);
     return { cle: x.cle, label: x.label, raison: x.raison, champ: c, deja: !!(c && c.checked), coche: !!c };
   }).filter(function (x) { return x.champ; });
-  const pc = (typeof _progChamp === 'function') ? _progChamp(bilan === 'sport' ? 'sp' : (bilan === 'podo' ? 'pd' : 'po'), 'pied-on') : null;
+  const pc = (typeof _progChamp === 'function') ? _progChamp(_exoAutoPref(bilan), 'pied-on') : null;
   const piedDejaCoche = !!(pc && pc.checked);
 
   const ov = document.createElement('div');
@@ -27080,12 +27085,12 @@ async function _exoAutoOuvrir(bilan) {
 }
 // Bouton posé à l'ouverture de la section des circuits (idempotent ; aucun changement de la structure des pages)
 function _exoAutoBouton(bilan) {
-  const pref = bilan === 'sport' ? 'sp' : (bilan === 'podo' ? 'pd' : 'po');
+  const pref = _exoAutoPref(bilan);
   const libre = document.getElementById(pref + '-c1-ex1-libre');
   if (!libre) return;
   let parent, avant;
-  if (bilan === 'podo') {
-    parent = document.getElementById('pd-circuits-tables');
+  if (bilan === 'podo' || bilan === 'osteo') {
+    parent = document.getElementById(pref + '-circuits-tables');
     avant = parent && parent.firstChild;
   } else {
     const sec = document.getElementById(bilan === 'sport' ? 'ssec-9' : 'psec-8');
@@ -27570,6 +27575,7 @@ function _progMonter(pref) {
   w.setAttribute('data-monte', '1');
   if (pref === 'pd' || pref === 'os') _circChauffeBrancher(pref, document.getElementById(pref + '-circuits-tables'));
   if (pref === 'pd') _exoAutoBouton('podo');
+  if (pref === 'os') _exoAutoBouton('osteo');
   if (pref === 'po') {
     // Posturo : le tableau Échauffement est ajouté en fin de la carte des circuits Express (apparaît quand la case est cochée).
     const carte = (document.getElementById('po-c1-ex1-libre') || {}).closest ? document.getElementById('po-c1-ex1-libre').closest('.card') : null;

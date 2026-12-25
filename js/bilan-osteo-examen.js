@@ -1,4 +1,4 @@
-/* global currentPatient, _oEsc, _oChk, _oTxt, _oBloc, _oNote, _osteoPsfsMoyenne */
+/* global currentPatient, _oEsc, _oChk, _oTxt, _oBloc, _oNote, _oRadios, _osteoPsfsMoyenne */
 // ============================================================================
 // Bilan ostéopathique — lot O2a : onglet 4 (observation et fonction) et
 // onglet 5 (examen par région : cervical, lombaire, bassin / sacro-iliaque,
@@ -3619,6 +3619,21 @@ function _osteoHtmlObservation() {
           type: 'number',
           max: '140px',
         }) +
+        '</div>' +
+        '<div class="osteo-grille">' +
+        _oChk('os_obs_unipodal_d_yf', 'Unipodal droit réalisé yeux fermés') +
+        _oChk('os_obs_unipodal_g_yf', 'Unipodal gauche réalisé yeux fermés') +
+        '</div>' +
+        _oRadios('os_obs_romberg', 'Test de Romberg', [
+          ['normal', 'Normal'],
+          ['anterieur', 'Antériorisé'],
+          ['lateralise', 'Latéralisé (vestibulaire)'],
+        ]) +
+        '<div class="osteo-sous" data-si-val="os_obs_romberg=lateralise">' +
+        _oRadios('os_obs_romberg_cote', 'Côté de la latéralisation', [
+          ['gauche', 'Gauche'],
+          ['droite', 'Droite'],
+        ]) +
         '</div>' +
         _oTxt('os_obs_fonction', 'Observations (transferts, escaliers…)', { rows: 2 })
     ) +

@@ -1,9 +1,9 @@
 // Chantier B — exercices proposés automatiquement dans les circuits Express (fonctions pures, sans DOM).
 // Règles dictées par le praticien le 30/10/2026 (voir documents/Chantier_B_regles_de_Joel_2026-10-30.md) :
 // rien n'est inventé hors de ces règles ; la sélection est PROPOSÉE (aperçu), jamais appliquée d'office.
-import { PAR_ID } from './parametres.js?v=v377';
-import { evaluerProfil, niveauDe } from './chaines.js?v=v377';
-import { calculerReprise } from './reprise-4vues.js?v=v377';
+import { PAR_ID } from './parametres.js?v=v378';
+import { evaluerProfil, niveauDe } from './chaines.js?v=v378';
+import { calculerReprise } from './reprise-4vues.js?v=v378';
 
 // ── Réflexes archaïques du bilan neuro-fonctionnel (id sans préfixe) → mot qui identifie la fiche du même nom
 export const REFLEXES = {
@@ -179,7 +179,9 @@ export function proposerExercices(c) {
           { code: 'nc8-vestibulo-cochleaire', exo: 'utricule' },
           { code: 'systeme-vestibulaire', exo: 'utricule' },
         ],
-        raison: 'vestibulaire : aucun canal semi-circulaire coché → utricules',
+        raison:
+          'vestibulaire : aucun canal semi-circulaire coché → utricules' +
+          (c && c.vestibulaireMotif ? ' (' + c.vestibulaireMotif + ')' : ''),
       });
   } else
     for (const [k, , lib, re] of CSC)
@@ -349,6 +351,24 @@ export function proposerExercices(c) {
       sousVide: true,
       raison: 'visuel : ' + c.visuel.join(', '),
     });
+
+  // Équilibre (bilan ostéo : unipodal, Romberg) : rééducation du pied (proprioception) + rééducation posturale
+  if (c && Array.isArray(c.equilibre) && c.equilibre.length) {
+    ajoute({
+      cle: 'equilibre-pied',
+      groupe: 'proprio',
+      cats: [{ code: 'reeduc-pied', exo: null }],
+      sousVide: true,
+      raison: 'équilibre : ' + c.equilibre.join(', '),
+    });
+    ajoute({
+      cle: 'equilibre-postural',
+      groupe: 'chaine',
+      cats: [{ code: 'reeduc-posturale', exo: null }],
+      sousVide: true,
+      raison: 'équilibre : ' + c.equilibre.join(', '),
+    });
+  }
 
   // Mandibule / ATM cochée dans le bilan (buccal) : exercice de la mâchoire, EMPLACEMENT 3
   if (c && Array.isArray(c.atm) && c.atm.length)
