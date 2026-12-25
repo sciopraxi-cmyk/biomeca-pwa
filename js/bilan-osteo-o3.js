@@ -1,6 +1,6 @@
-/* global currentPatient, _oEsc, _oBloc, _oNote, _oTxt, _oRadios -- js/bilan-osteo.js (chargé avant) */
+/* global currentPatient, _oEsc, _oBloc, _oNote, _oTxt, _oRadios, _oChk -- js/bilan-osteo.js (chargé avant) */
 /* global OSTEO_REGIONS, _osteoResumeAutresBilans -- js/bilan-osteo-examen.js (chargé avant) */
-/* exported _osteoHtmlSynthese, _osteoMajSynthese, _osteoDoseSuggest */
+/* exported _osteoHtmlSynthese, _osteoMajSynthese, _osteoDoseSuggest, _osteoHtmlTraitement, _osteoMajTraitement, osteoTrAjouter */
 // ============================================================================
 // Bilan ostéopathique — lot O3a : onglet 7 « Synthèse » (hypothèses,
 // classification, dysfonctions somatiques, sévérité-irritabilité-nature
@@ -243,4 +243,221 @@ function _osteoMajSynthese(d) {
       )
       .join('');
   }
+}
+
+/* ============================================================================
+   O3b — Onglet 8 « Traitement » : liste répétable de séances (jusqu'à 10) dans
+   le même bilan, garde-fous HVLA, réévaluation immédiate, conseils, effets
+   indésirables. Validé par Joël le 25/12/2026. Clés : os_tr_<n>_* (n = 1..10)
+   et os_tr_* pour ce qui concerne tout le bilan (plan, garde-fous, nb).
+   ============================================================================ */
+
+const OSTEO_TR_MAX = 10;
+
+// Techniques (liste cochable, non prescriptive).
+const OSTEO_TR_TECHNIQUES = [
+  ['mobilisation', 'Mobilisation articulaire'],
+  ['hvla', 'Manipulation structurelle (HVLA)'],
+  ['myofasciale', 'Techniques myofasciales / tissus mous'],
+  ['met', 'Énergie musculaire (MET)'],
+  ['contre_tension', 'Contre-tension (strain-counterstrain)'],
+  ['fasciale', 'Techniques fasciales'],
+  ['neuro', 'Neuro-mobilisation'],
+  ['visceral', 'Viscéral (option)'],
+  ['cranien', 'Crânien (option)'],
+];
+
+// Contre-indications relatives aux manipulations : elles avertissent, jamais de blocage.
+const OSTEO_TR_CONTRE_INDICATIONS = [
+  ['osteo', 'Ostéoporose sévère'],
+  ['anticoag', 'Anticoagulants'],
+  ['instab', 'Instabilité articulaire'],
+  ['inflamm', 'Inflammation aiguë'],
+  ['cancer', 'Malignité connue'],
+  ['grossesse', 'Grossesse (selon la région)'],
+];
+
+// Une séance est « renseignée » dès qu'un de ses champs a une valeur.
+function _osteoTrSeanceRenseignee(d, n) {
+  const pref = 'os_tr_' + n + '_';
+  return Object.keys(d || {}).some((k) => {
+    if (k.indexOf(pref) !== 0) return false;
+    const v = d[k];
+    return v !== undefined && v !== null && v !== '' && v !== false;
+  });
+}
+
+// Nombre de séances à afficher : le compteur du bouton, mais jamais moins que la
+// dernière séance contenant une saisie (données rechargées), entre 1 et OSTEO_TR_MAX.
+function _osteoTrNbVisibles(d) {
+  let nb = parseInt(d && d['os_tr_nb'], 10);
+  if (isNaN(nb)) nb = 0;
+  for (let n = OSTEO_TR_MAX; n > nb; n--) {
+    if (_osteoTrSeanceRenseignee(d, n)) {
+      nb = n;
+      break;
+    }
+  }
+  return Math.min(Math.max(nb, 1), OSTEO_TR_MAX);
+}
+
+// Garde-fous : requis dès qu'une séance coche HVLA ou une région cervicale. Chaque
+// manque produit un avertissement (jamais de blocage). HVLA cervicale = HVLA + cervical
+// dans la MÊME séance : avis médical obligatoire (légal) en plus du consentement.
+function _osteoTrGardeFous(d) {
+  const nb = _osteoTrNbVisibles(d);
+  let hvla = false;
+  let cerv = false;
+  let hvlaCerv = false;
+  for (let n = 1; n <= nb; n++) {
+    const h = d['os_tr_' + n + '_tech_hvla'] === true;
+    const c = d['os_tr_' + n + '_reg_cerv'] === true;
+    hvla = hvla || h;
+    cerv = cerv || c;
+    hvlaCerv = hvlaCerv || (h && c);
+  }
+  const requis = hvla || cerv;
+  const avertissements = [];
+  if (requis) {
+    if (hvlaCerv && d['os_tr_avis_medical'] !== true) {
+      avertissements.push('HVLA cervicale : avis médical à enregistrer avant la manipulation.');
+    }
+    if (d['os_tr_consentement'] !== true) {
+      avertissements.push('Consentement éclairé non enregistré.');
+    }
+    if (hvla) {
+      OSTEO_TR_CONTRE_INDICATIONS.forEach((ci) => {
+        if (d['os_tr_ci_' + ci[0]] === true) {
+          avertissements.push('Contre-indication relative cochée : ' + ci[1] + '.');
+        }
+      });
+    }
+  }
+  return {
+    requis: requis,
+    hvla: hvla,
+    cerv: cerv,
+    hvlaCerv: hvlaCerv,
+    avertissements: avertissements,
+  };
+}
+
+function _osteoHtmlSeanceTraitement(n) {
+  const k = (s) => 'os_tr_' + n + '_' + s;
+  const regions = OSTEO_REGIONS.map((r) => _oChk(k('reg_' + r.id), _oEsc(r.nom))).join('');
+  const techniques = OSTEO_TR_TECHNIQUES.map((t) => _oChk(k('tech_' + t[0]), _oEsc(t[1]))).join('');
+  return (
+    '<details class="osteo-region" id="osteo-tr-seance-' +
+    n +
+    '"' +
+    (n === 1 ? ' open' : '') +
+    ' style="display:' +
+    (n === 1 ? '' : 'none') +
+    ';"><summary>Séance ' +
+    n +
+    '</summary>' +
+    _oTxt(k('date'), 'Date de la séance', { type: 'date', max: '220px' }) +
+    '<div class="osteo-sstitre">Régions traitées</div><div class="osteo-grille">' +
+    regions +
+    '</div>' +
+    '<div class="osteo-sstitre">Techniques utilisées (liste non prescriptive)</div><div class="osteo-grille">' +
+    techniques +
+    '</div>' +
+    _oRadios(k('dose'), 'Dose', [
+      ['douce', 'Douce'],
+      ['moderee', 'Modérée'],
+      ['forte', 'Forte'],
+    ]) +
+    '<div class="osteo-ligne">' +
+    _oTxt(k('duree'), 'Durée', { ph: 'ex. 45 min' }) +
+    '</div>' +
+    _oTxt(k('positions'), 'Positions, notes de séance', { rows: 2 }) +
+    '<div class="osteo-sstitre">Réévaluation immédiate (2 ou 3 signes comparables rejoués)</div>' +
+    [1, 2, 3].map((i) => _oTxt(k('signe' + i), 'Signe comparable ' + i)).join('') +
+    _oRadios(k('signe_res'), 'Résultat', [
+      ['ameliore', 'Amélioré'],
+      ['inchange', 'Inchangé'],
+      ['aggrave', 'Aggravé'],
+    ]) +
+    _oTxt(
+      k('conseils'),
+      'Conseils au patient (activité, posture, ergonomie, sommeil, respiration, douleur)',
+      { rows: 2 }
+    ) +
+    _oTxt(k('effets'), 'Effets indésirables', { rows: 2 }) +
+    _oChk(k('surv'), 'Surveillance à 24-48 h via le portail') +
+    '</details>'
+  );
+}
+
+// Gabarit de l'onglet 8 (rempli par _osteoMajTraitement).
+function _osteoHtmlTraitement() {
+  const plan =
+    '<div class="osteo-ligne">' +
+    _oTxt('os_tr_nb_prevues', 'Nombre de séances prévues', { type: 'number', max: '160px' }) +
+    '</div>';
+  const garde =
+    '<div id="osteo-tr-garde" style="display:none;">' +
+    _oNote(
+      'Contre-indications relatives aux manipulations : elles avertissent, elles ne bloquent jamais. ' +
+        'Les tests de sécurité vasculaire se saisissent dans l’onglet Examen (cadre IFOMPT).'
+    ) +
+    '<div class="osteo-grille">' +
+    OSTEO_TR_CONTRE_INDICATIONS.map((c) => _oChk('os_tr_ci_' + c[0], _oEsc(c[1]))).join('') +
+    '</div>' +
+    _oChk('os_tr_avis_medical', 'Avis médical enregistré (obligatoire avant HVLA cervicale)') +
+    _oChk('os_tr_consentement', 'Consentement éclairé recueilli') +
+    '</div>' +
+    '<div id="osteo-tr-garde-av" role="status"></div>';
+  let seances = '';
+  for (let n = 1; n <= OSTEO_TR_MAX; n++) seances += _osteoHtmlSeanceTraitement(n);
+  return (
+    _oBloc('Plan de traitement', plan) +
+    _oBloc('Garde-fous (manipulations)', garde) +
+    _oBloc(
+      'Séances',
+      '<input type="hidden" class="osteo-field" data-field="os_tr_nb" value=""/>' +
+        seances +
+        '<button type="button" class="osteo-pill" id="osteo-tr-ajout" onclick="osteoTrAjouter()">+ Ajouter une séance</button>'
+    )
+  );
+}
+
+// Affichages déduits : séances visibles, bouton d'ajout, garde-fous.
+function _osteoMajTraitement(d) {
+  const el = (id) => document.getElementById(id);
+  const nb = _osteoTrNbVisibles(d);
+  for (let n = 1; n <= OSTEO_TR_MAX; n++) {
+    const s = el('osteo-tr-seance-' + n);
+    if (s) s.style.display = n <= nb ? '' : 'none';
+  }
+  const ajout = el('osteo-tr-ajout');
+  if (ajout) ajout.style.display = nb >= OSTEO_TR_MAX ? 'none' : '';
+  const g = _osteoTrGardeFous(d);
+  const blocG = el('osteo-tr-garde');
+  if (blocG) blocG.style.display = g.requis ? '' : 'none';
+  const av = el('osteo-tr-garde-av');
+  if (av) {
+    av.innerHTML = g.avertissements
+      .map((t) => '<div class="osteo-bandeau attention">' + _oEsc(t) + '</div>')
+      .join('');
+  }
+}
+
+// Bouton « Ajouter une séance » : incrémente le compteur caché et déclenche l'événement
+// « input » (mise à jour des affichages et sauvegarde automatique).
+function osteoTrAjouter() {
+  const champ = document.querySelector('#pg-osteo [data-field="os_tr_nb"]');
+  if (!champ) return;
+  const d = { os_tr_nb: champ.value };
+  document.querySelectorAll('#pg-osteo .osteo-field').forEach((c) => {
+    if (c.dataset.field && c.dataset.field.indexOf('os_tr_') === 0 && c.type !== 'radio') {
+      d[c.dataset.field] = c.type === 'checkbox' ? c.checked : c.value;
+    }
+  });
+  const suivant = Math.min(_osteoTrNbVisibles(d) + 1, OSTEO_TR_MAX);
+  champ.value = String(suivant);
+  champ.dispatchEvent(new Event('input', { bubbles: true }));
+  const nouvelle = document.getElementById('osteo-tr-seance-' + suivant);
+  if (nouvelle) nouvelle.open = true;
 }
