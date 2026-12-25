@@ -1,5 +1,5 @@
-/* global _osteoHtmlObservation, _osteoHtmlExamen, _osteoHtmlMesures, _osteoHtmlSynthese, _osteoHtmlTraitement, _osteoMajExamen, _osteoMajMesures, _osteoMajSynthese, _osteoMajTraitement, _osteoInfobulle, OSTEO_DESCRIPTIONS -- js/bilan-osteo-examen.js / js/bilan-osteo-o3.js (chargés après ce fichier) */
-/* global currentPatient, patients, savePatients, selectPatient, nav, renderPatientList, showAccessRestrictedModal, _etatSauvegarde, _updateBilanHeaders, _todayISO */
+/* global _osteoHtmlObservation, _osteoHtmlExamen, _osteoHtmlMesures, _osteoHtmlSynthese, _osteoHtmlTraitement, _osteoHtmlProgramme, _osteoLireProgramme, _osteoEcrireProgramme, _osteoMajExamen, _osteoMajMesures, _osteoMajSynthese, _osteoMajTraitement, _osteoInfobulle, OSTEO_DESCRIPTIONS -- js/bilan-osteo-examen.js / js/bilan-osteo-o3.js (chargés après ce fichier) */
+/* global currentPatient, patients, savePatients, selectPatient, nav, renderPatientList, showAccessRestrictedModal, _etatSauvegarde, _updateBilanHeaders, _todayISO, _progMonter */
 /* global _intentionalReduction:writable */
 /* exported _intentionalReduction, creerBilanOsteo, ouvrirBilanOsteo, abandonnerBilanOsteo, finalizeBilanOsteo, supprimerBilanOsteo, saveOsteoBilan, showOsteoSection, syncOpenedBilanOsteoToHistory */
 // ============================================================================
@@ -210,7 +210,7 @@ const OSTEO_ONGLETS = [
   { n: 'Mesures', lot: 'O2c' },
   { n: 'Synthèse', lot: 'O3' },
   { n: 'Traitement', lot: 'O3' },
-  { n: 'Programme', lot: 'O3', prevu: 'Programme du patient (exercices de la bibliothèque)' },
+  { n: 'Programme', lot: 'O3c' },
 ];
 
 function _oEsc(s) {
@@ -654,6 +654,7 @@ function _osteoMonterPage() {
     _osteoHtmlMesures(),
     _osteoHtmlSynthese(),
     _osteoHtmlTraitement(),
+    _osteoHtmlProgramme(),
   ];
   document.getElementById('osteo-onglets').innerHTML = OSTEO_ONGLETS.map(
     (o, i) =>
@@ -678,6 +679,7 @@ function _osteoMonterPage() {
       '</div>'
   ).join('');
   corps.dataset.monte = '1';
+  if (typeof _progMonter === 'function') _progMonter('os'); // onglet 9 : blocs Programme du patient (biomeca.js)
   // Bouton « i » : infobulle au survol (desktop) ou au clic/appui (tablette/téléphone).
   // Robustesse : mouseover/mouseout (événements qui remontent, contrairement à
   // mouseenter/mouseleave mal gérés par Safari) et position:fixed (coordonnées
@@ -917,6 +919,7 @@ function saveOsteoBilan(silent) {
   Object.keys(lu).forEach((k) => {
     d[k] = lu[k];
   });
+  _osteoLireProgramme(d);
   syncOpenedBilanOsteoToHistory();
   savePatients();
   if (!silent && typeof _etatSauvegarde === 'function') _etatSauvegarde('saved');
@@ -943,6 +946,7 @@ function loadOsteoBilan() {
     });
   }
   _osteoEcrireDOM(d);
+  _osteoEcrireProgramme(d);
   corps.dataset.charge = '1';
   _osteoMajAffichages();
 }

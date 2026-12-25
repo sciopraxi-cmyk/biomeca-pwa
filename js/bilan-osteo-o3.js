@@ -1,6 +1,7 @@
 /* global currentPatient, _oEsc, _oBloc, _oNote, _oTxt, _oRadios, _oChk -- js/bilan-osteo.js (chargé avant) */
 /* global OSTEO_REGIONS, _osteoResumeAutresBilans -- js/bilan-osteo-examen.js (chargé avant) */
-/* exported _osteoHtmlSynthese, _osteoMajSynthese, _osteoDoseSuggest, _osteoHtmlTraitement, _osteoMajTraitement, osteoTrAjouter */
+/* global _progLire, _progEcrire, _lireJoursCircuits, _ecrireJoursCircuits, _podoCircuitsLire, _podoCircuitsEcrire, _progMaj -- js/biomeca.js */
+/* exported _osteoHtmlProgramme, _osteoLireProgramme, _osteoEcrireProgramme, _osteoHtmlSynthese, _osteoMajSynthese, _osteoDoseSuggest, _osteoHtmlTraitement, _osteoMajTraitement, osteoTrAjouter */
 // ============================================================================
 // Bilan ostéopathique — lot O3a : onglet 7 « Synthèse » (hypothèses,
 // classification, dysfonctions somatiques, sévérité-irritabilité-nature
@@ -460,4 +461,34 @@ function osteoTrAjouter() {
   champ.dispatchEvent(new Event('input', { bubbles: true }));
   const nouvelle = document.getElementById('osteo-tr-seance-' + suivant);
   if (nouvelle) nouvelle.open = true;
+}
+
+// ============================================================================
+// Lot O3c : onglet 9 « Programme » — réutilise le bloc « Programme du patient »
+// de biomeca.js avec le préfixe « os » (programme du pied, circuits Express 1 et 2,
+// circuit Échauffement, jours des circuits ; pas de réathlétisation sport).
+// Ces données ne sont pas des champs .osteo-field : lues/écrites ici.
+// ============================================================================
+function _osteoHtmlProgramme() {
+  return (
+    _oNote(
+      'Exercices tirés de la bibliothèque. Début proposé le lendemain de la consultation, 28 jours, modifiable. ' +
+        'La publication sur le portail du patient viendra au lot O4.'
+    ) + '<div id="os-programmes-wrap"></div>'
+  );
+}
+// Lecture du programme dans l'objet du bilan (appelée par saveOsteoBilan).
+function _osteoLireProgramme(d) {
+  if (typeof _progLire !== 'function' || !document.getElementById('os-programmes-wrap')) return;
+  d.programmes = _progLire('os');
+  d.joursCircuits = _lireJoursCircuits('os');
+  d.circuitsOs = _podoCircuitsLire('os');
+}
+// Restauration (appelée par loadOsteoBilan).
+function _osteoEcrireProgramme(d) {
+  if (typeof _progEcrire !== 'function' || !document.getElementById('os-programmes-wrap')) return;
+  _progEcrire('os', d.programmes);
+  _ecrireJoursCircuits('os', d.joursCircuits);
+  _podoCircuitsEcrire(d.circuitsOs, 'os');
+  _progMaj('os'); // résumé des séances : après la restauration des jours
 }

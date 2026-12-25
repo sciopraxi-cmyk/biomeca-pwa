@@ -292,17 +292,17 @@ describe('Bouton « Ajouter une séance » (osteoTrAjouter)', () => {
 });
 
 describe('Câblage O3b', () => {
-  it('l’onglet 8 « Traitement » est actif, le 9 reste à venir (O3c)', () => {
+  it('l’onglet 8 « Traitement » est actif, le 9 est actif aussi (O3c)', () => {
     const o = run('JSON.parse(JSON.stringify(OSTEO_ONGLETS))');
     expect(o[7]).toMatchObject({ n: 'Traitement', lot: 'O3' });
     expect(o[7].prevu).toBeUndefined();
-    expect(o[8].prevu).toBeTruthy();
+    expect(o[8].prevu).toBeUndefined();
   });
   it('bilan-osteo.js monte l’onglet et rafraîchit le traitement', () => {
     expect(SRC_O1).toMatch(/_osteoHtmlTraitement\(\)/);
     expect(SRC_O1).toMatch(/_osteoMajTraitement\(d\);/);
   });
-  it('version du service worker au moins v376', () => {
+  it('version du service worker au moins v377', () => {
     const v = Number(lire('service-worker.js').match(/biomeca-v(\d+)/)[1]);
     expect(v).toBeGreaterThanOrEqual(376);
   });
