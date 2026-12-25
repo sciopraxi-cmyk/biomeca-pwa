@@ -1216,12 +1216,12 @@ et podopédiatrie (PR #363). Le scan n'est **jamais conservé** : le bilan enreg
   de son titulaire (version française non modifiable) ; à défaut, vider `OSTEO_SBT_TEXTES`.
 - **Vérifié** : CI verte, suite complète 2428 tests, E2E ostéo 2/2. Service worker `biomeca-v368`.
 
-## Bilan ostéopathique, lots O2a, O2a-bis, O2b — acquis (PR #382, #383, #384, #385)
+## Bilan ostéopathique, lots O2a, O2a-bis, O2b, O2c — acquis (PR #382, #383, #384, #385, #387)
 
 - **Onglets livrés** : 4 Observation (signes vitaux, attitude/marche, lever de chaise, équilibre unipodal, résumé des autres bilans en
   lecture seule), 5 Examen (14 régions, mobilité active ET passive par mouvement avec fin de course, palpation segmentaire [C],
-  clusters de tests), bouton « i » d'infobulle sur chaque test. Onglets 6 à 9 : « pas encore disponible » (6 Mesures = O2c, 7/8/9 =
-  O3).
+  clusters de tests), 6 Mesures (NPRS + PSFS en lecture seule, voir ci-dessous), bouton « i » d'infobulle sur chaque test.
+  Onglets 7 à 9 : « pas encore disponible » (O3).
 - **14 régions** (O2a : cervical, lombaire, bassin/sacro-iliaque, épaule ; O2b : hanche, genou, cheville, pied, coude, poignet/main,
   thorax et côtes, ATM, neurologie, neurodynamique) : **150 tests, 35 pathologies** (`OSTEO_REGIONS`, `OSTEO_PATHOLOGIES`,
   `OSTEO_SESP` → Se/Sp/source/qualité par test).
@@ -1233,6 +1233,12 @@ et podopédiatrie (PR #363). Le scan n'est **jamais conservé** : le bilan enreg
   n'est pas concluant.
 - **Bouton « i »** : `OSTEO_DESCRIPTIONS` (150 descriptions « position du patient / manœuvre / positif si… »), survol (mouseover/mouseout)
   et clic/appui (bascule), clavier (focusin/focusout, Échap), `aria-label`, bulle en `position:fixed` (insensible au défilement).
+- **Onglet 6 « Mesures » (O2c)** : lecture seule — récapitule les mesures déjà saisies en Anamnèse (`os_nprs_*`, `os_psfs_*`), aucune
+  nouvelle clé ni double saisie. NPRS : 4 intensités affichées, variation sur « Actuelle ». PSFS : score moyen + variation activité
+  par activité (1↔1, 2↔2, 3↔3). Variation depuis le bilan Initial (`bilansOsteo[0]`) : delta signé + flèche + sens (« amélioration /
+  aggravation / inchangé »), bandeau vert au seuil MCID — NPRS **−2 pts** (Ostelo 2008, Spine), PSFS **+2 pts** (Stratford 1995 MDC ;
+  Abbott & Schmitt 2014, JOSPT), vérifiés en ligne. Premier bilan → « pas de variation ». NDI/ODI/QuickDASH **non embarqués** (licence).
+  Note en tête : « ces mesures se remplissent dans l'onglet Anamnèse ».
 - **Architecture** : `js/bilan-osteo-examen.js` (régions, Se/Sp, pathologies, descriptions, gabarits `_oxTest`/`_oxRegion`,
   `_osteoInfobulle`) ; `js/bilan-osteo.js` (`OSTEO_ONGLETS`, cycle de vie, montage de page, câblage du bouton « i »). Données dans le
   blob patient (`bilanDataOsteo`, `bilansOsteo`), PAS la table `bilans`.
@@ -1241,12 +1247,12 @@ et podopédiatrie (PR #363). Le scan n'est **jamais conservé** : le bilan enreg
   utiliser `mouseover`/`mouseout` ; les variables CSS n'existent pas toutes (`--fond` n'existe pas, utiliser `--card`) ; ne jamais
   commiter `_hote_test.html` (page de test semelle 3D, hors version). Chiffres à recouper restés « source secondaire » : Wainner 2003,
   DC/TMD arthrose, fractures de côte.
-- **Vérifié** : suite complète 2590 tests, CI verte, E2E ostéo (observation, cluster, rechargement, mobile), 8 sabotages tués
-  (`/root/projets/VERTICY/sabotages/osteo-bouton-i/lancer.py`), validé à l'écran par Joël.
-- **Pas fait** : O2c (onglet 6 Mesures : NPRS, PSFS, NDI ; ODI/QuickDASH après licence), O3 (synthèse, traitement, programme `os`),
-  O4 (rapport, courrier, portail, comparaison), O5 (pédiatrie), O6 (dictée IA après HDS), schéma corporel. **À régler avant la
-  production** : accord Keele (STarT Back) sinon vider `OSTEO_SBT_TEXTES` ; licences NDI/ODI/QuickDASH/FABQ/CSI/Örebro avant de les
-  embarquer.
+- **Vérifié** : suite complète 2613 tests, CI verte, E2E ostéo (observation, cluster, rechargement, mobile), 8 sabotages tués
+  (`/root/projets/VERTICY/sabotages/osteo-bouton-i/lancer.py`) + 17 sabotages O2c (`/root/projets/VERTICY/sabotages/osteo-o2c/lancer.py`),
+  validé à l'écran par Joël.
+- **Pas fait** : O3 (synthèse, traitement, programme `os`), O4 (rapport, courrier, portail, comparaison), O5 (pédiatrie),
+  O6 (dictée IA après HDS), schéma corporel. **À régler avant la production** : accord Keele (STarT Back) sinon vider
+  `OSTEO_SBT_TEXTES` ; licences NDI/ODI/QuickDASH/FABQ/CSI/Örebro avant de les embarquer.
 
 ## Fin de tâche : mise à jour de la documentation
 
