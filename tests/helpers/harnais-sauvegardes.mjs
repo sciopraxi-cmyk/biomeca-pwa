@@ -30,6 +30,7 @@ export const NOUVELLES = [
   '_ouvrirFenetreSauvegarde',
   '_attendreSauvegardesEnCours',
   '_mentionEnvoiEnCoursHTML',
+  '_sportSectionNotesHTML',
 ];
 const CONST_NOUVELLES = [
   '_sauvegardesEnCours',

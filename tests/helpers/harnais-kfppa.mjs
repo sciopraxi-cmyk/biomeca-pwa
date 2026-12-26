@@ -178,6 +178,7 @@ export const FONCTIONS_OPTIONNELLES = [
   // #277 — mention rouge « images en cours d'envoi », appelée par
   // _buildSportRapportContentHTML (sa constante est ajoutée ci-dessous).
   '_mentionEnvoiEnCoursHTML',
+  '_sportSectionNotesHTML',
 ];
 // Appels DIRECTS du vrai nav, bouchonnés (option navReelle).
 const BOUCHONS_NAV = [

@@ -5084,7 +5084,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v384';
+const APP_BUILD = 'v385';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -19838,7 +19838,7 @@ function _doBuildRapport(p, d, prat, logo, sections) {
           '</div>';
       }
     } else if(s.type === 'notes') {
-      bodyHtml += '<div class="item" style="white-space:pre-wrap;">' + _escHtml(s.texte) + '</div>';
+      bodyHtml += '<div class="item" data-notes-praticien="item" style="white-space:pre-wrap;">' + _escHtml(s.texte) + '</div>';
     } else if(s.type === 'image') {
       if(s.img) bodyHtml += '<div style="text-align:center;padding:10px 0;"><img src="'+s.img+'" style="max-height:200px;border-radius:4px;"/></div>';
     } else if(s.items) {
@@ -20397,6 +20397,15 @@ async function _resolveSportRapportImages(bd, callback) {
 // Fix #150 — 6e param `statuses` : map {key → 'ok'|'nu'|'ko'} par silhouette/pieds,
 // produit par _resolveSportRapportImages. Propagé à buildBilanPrintSection pour
 // afficher la mention rouge sur 'ko' et masquer les blocs entièrement 'nu'.
+// Bloc « Notes du praticien » du rapport sport : '' si la case n'est pas cochée ou si le texte est vide.
+function _sportSectionNotesHTML(bd) {
+  bd = bd || {};
+  const t = String(bd.notes_libres || '').trim();
+  if (bd.notes_rapport !== true || !t) return '';
+  return '<div class="rp-section" data-notes-praticien="bloc" style="break-inside:avoid;page-break-inside:avoid;">'
+    + '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#333;border-bottom:1px solid #c8a96e;padding-bottom:2px;margin:8px 0 4px;">Notes du praticien</div>'
+    + '<div style="font-size:10px;white-space:pre-wrap;">' + _escHtml(t) + '</div></div>';
+}
 function _buildSportRapportContentHTML(p, prat, composites = {}, annotatedViews = [], statuses = {}, m3d = null) {
   // 1. Header praticien — alignement strict posturo _doBuildRapport L5371 :
   // chaque champ optionnel via `prat.field || ''`, sans fallback texte chrome.
@@ -20456,7 +20465,9 @@ function _buildSportRapportContentHTML(p, prat, composites = {}, annotatedViews 
   // sous-section Bilan Morphostatique (cf. buildBilanPrintSection ci-dessus),
   // juste après les silhouettes. Plus de bloc séparé entre bilanSection et annexes.
   // #277 — mention rouge si des images étaient encore en cours d'envoi.
-  const bodyHTML = _mentionEnvoiEnCoursHTML('sport') + sectionsHTML + concluHTML + bilanSection;
+  // Notes du praticien : toujours en DERNIER, seulement si la case est cochée et le texte non vide.
+  const notesSection = _sportSectionNotesHTML(p && p.bilanData);
+  const bodyHTML = _mentionEnvoiEnCoursHTML('sport') + sectionsHTML + concluHTML + bilanSection + notesSection;
   return { pratHTML, patientHTML, bodyHTML };
 }
 
@@ -39458,7 +39469,22 @@ function _portailCssRapportSport() {
   } catch (_e) { /* ignoré */ }
   return css;
 }
+// Les notes du praticien (case « Inclure dans le rapport ») restent sur le poste : jamais publiées au patient.
+function _portailRetirerNotes(html) {
+  const h = String(html || '');
+  if (h.indexOf('data-notes-praticien') === -1) return h;
+  const doc = new DOMParser().parseFromString(h, 'text/html');
+  doc.querySelectorAll('[data-notes-praticien]').forEach(function (n) {
+    // posturo : la note est dans une section titrée (« Notes du praticien ») qu'on retire entière ; sport : le bloc lui-même.
+    const sec = n.getAttribute('data-notes-praticien') === 'item' ? n.closest('.section') : null;
+    (sec || n).remove();
+  });
+  return '<!doctype html>' + doc.documentElement.outerHTML;
+}
 async function _portailHtmlRapport(module) {
+  return _portailRetirerNotes(await _portailHtmlRapportBrut(module));
+}
+async function _portailHtmlRapportBrut(module) {
   if (module === 'pedicurie') {
     if (typeof genererSynthesePedicurie === 'function') genererSynthesePedicurie();
     return buildPedicurieRapportHTML();

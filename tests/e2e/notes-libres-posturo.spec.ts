@@ -97,6 +97,11 @@ test('posturo : onglet Notes libres, enregistrement, rapport, jamais au portail'
     expect(r.brut).toBe(true);
     expect(r.texte).toContain('Ligne un du praticien');
     expect(r.dernier).toContain('Notes du praticien');
+    // publication au patient : le HTML publié ne contient PAS les notes
+    const publie: string = await page.evaluate(() => eval('_portailHtmlRapport')('posturo'));
+    expect(publie.length).toBeGreaterThan(500);
+    expect(publie).not.toContain('Ligne un du praticien');
+    expect(publie).not.toContain('Notes du praticien');
     if (dossier) {
       await page.evaluate(() => {
         const ifr = document.querySelector('#rapport-posturo-body iframe') as HTMLIFrameElement;
