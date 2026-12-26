@@ -4010,6 +4010,7 @@
       <button class="btn sport-tab" onclick="showSportBilanSection(6)" id="stab-6" style="font-size:11px;padding:4px 10px;">7. Schémas moteurs</button>
       <button class="btn sport-tab" onclick="showSportBilanSection(7)" id="stab-7" style="font-size:11px;padding:4px 10px;">8. Terrain/Synthèse</button>
       <button class="btn sport-tab" onclick="showSportBilanSection(8)" id="stab-8" style="font-size:11px;padding:4px 10px;">9. Traitements</button>
+      <button class="btn sport-tab" onclick="showSportBilanSection(9)" id="stab-9" style="font-size:11px;padding:4px 10px;">10. Notes libres</button>
     </div>
 
     <div class="sport-section" id="ssec-0">
@@ -6008,6 +6009,18 @@
       </div>
     </div>
     </div><!-- /ssec-9 -->
+
+    <!-- Notes libres : dernier onglet. Imprimées dans le rapport seulement si la case est cochée ; jamais publiées sur le portail. -->
+    <div class="sport-section" id="ssec-11" style="display:none;">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="field-lbl">Notes du praticien</div>
+        <div style="font-size:11px;color:var(--mut);margin-bottom:6px;">Ces notes restent privées : elles ne sont jamais publiées sur le portail du patient.</div>
+        <textarea class="inp bilan-field" rows="14" data-field="notes_libres" placeholder="Texte libre, ou dictée avec le micro"></textarea>
+        <label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;cursor:pointer;">
+          <input type="checkbox" id="sp-notes-rapport" onchange="setBilanField('notes_rapport', this.checked)"/> Inclure ces notes dans le rapport imprimé
+        </label>
+      </div>
+    </div><!-- /ssec-11 -->
 
   </div>
 </div><!-- /pg-bilan -->
