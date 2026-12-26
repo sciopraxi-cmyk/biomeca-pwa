@@ -3311,10 +3311,36 @@ async function _osteoMajSilhouetteLecture(box) {
       '<div class="osteo-bandeau info">Silhouette 3D indisponible pour le moment (le reste du bilan fonctionne).</div>';
     return;
   }
-  mq.meca = ''; // mécanismes lésionnels et profil/chaîne : relèvent du bilan postural
-  mq.profil = '';
+  // mécanismes lésionnels et chaîne musculaire retenus : repris tels que dans le bilan source
+  const indicatif = await _osteoChaineNonRetenue(src, mq);
+  if (_osteoSilhouetteCle !== cle) return;
   box.innerHTML =
-    '<div class="osteo-note">' + _osteoSilhouetteLegende(src) + '</div>' + _m3dRapportHTML(mq);
+    '<div class="osteo-note">' +
+    _osteoSilhouetteLegende(src) +
+    '</div>' +
+    _m3dRapportHTML(mq) +
+    indicatif;
+}
+
+// Chaîne musculaire calculée mais NON retenue dans le bilan source : montrée à l'écran seulement,
+// à titre indicatif et clairement étiquetée ; elle ne va jamais dans le rapport (qui n'imprime
+// que ce que le praticien a retenu). Aucune écriture.
+async function _osteoChaineNonRetenue(src, mq) {
+  const m = src && src.bilan && src.bilan.mannequin3d;
+  if (!m || (mq && mq.profil)) return ''; // retenue : déjà dans le rendu
+  try {
+    const mod = await _osteoChargerMannequin();
+    if (typeof POSTURE_THRESHOLDS !== 'undefined') mod.definirSeuils(POSTURE_THRESHOLDS);
+    const yeux = mq && mq.imgs && mq.imgs.angles ? mq.imgs.angles.yeux : null;
+    const h = mod.htmlProfilRapport(m.valeurs, true, { yeux: yeux });
+    if (!h) return '';
+    return (
+      '<div class="osteo-bandeau attention" id="osteo-chaine-non-retenue">Chaîne musculaire non retenue dans le bilan postural : affichée à titre indicatif, absente du rapport.</div>' +
+      h
+    );
+  } catch (_e) {
+    return '';
+  }
 }
 
 // Mode choisi par le praticien : 'postural' (défaut, reprise en lecture seule), 'refaire' (mannequin

@@ -5084,7 +5084,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v379';
+const APP_BUILD = 'v380';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -5829,7 +5829,7 @@ function nav(id) {
     // un rapport ne déclenche JAMAIS de sauvegarde (CLAUDE.md) ; la saisie et le
     // dessin restent persistés par l'autosave qu'ils ont programmé. Toute autre
     // destination garde capture + sauvegarde (#116).
-    const _versRapport = id === 'pg-rapport' || id === 'pg-rapport-posturo';
+    const _versRapport = id === 'pg-rapport' || id === 'pg-rapport-posturo' || id === 'pg-rapport-osteo';
     if (_versRapport && _leavingId === 'pg-bilan') _capturerBilanSportEnMemoire();
     else if (_versRapport && _leavingId === 'pg-bilan-posturo') _capturerBilanPosturoEnMemoire();
     else if (_leavingId === 'pg-bilan' && typeof saveBilanSilent === 'function') saveBilanSilent();
@@ -5839,6 +5839,8 @@ function nav(id) {
     else if (_leavingId === 'pg-pedicurie' && typeof savePedicurieBilan === 'function') savePedicurieBilan(true);
     // #140 Phase 0 — miroir podopédiatrie (savePodopediatrieBilan non async).
     else if (_leavingId === 'pg-podopediatrie' && typeof savePodopediatrieBilan === 'function') savePodopediatrieBilan(true);
+    // Bilan ostéo O4a — vers le rapport : aucune écriture (la capture en mémoire est faite par buildRapportOsteo).
+    else if (_versRapport && _leavingId === 'pg-osteo') { /* rapport : jamais de sauvegarde */ }
     // Bilan ostéo O1 — capture-avant-quitter (saisie synchrone, sans rapport).
     else if (_leavingId === 'pg-osteo' && typeof saveOsteoBilan === 'function') saveOsteoBilan(true);
     // #279 étape 4 — quitter la capture écrit le test en cours SANS attendre,
