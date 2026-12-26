@@ -5084,7 +5084,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v383';
+const APP_BUILD = 'v384';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -19377,6 +19377,13 @@ function _extractPosturoSections(d) {
 // HTML (`onclick="buildRapportPosturo()"` dans index.html L477 et js/biomeca.js
 // L12691) acceptent l'async fire-and-forget : la Promise retournée est ignorée
 // par onclick (aucune modification d'appelant nécessaire).
+// Section « Notes du praticien » du rapport posturo : null si la case n'est pas cochée ou si le texte est vide.
+function _posturoSectionNotes(d) {
+  d = d || {};
+  const t = String(d.notesLibres || '').trim();
+  if (d.notesRapport !== true || !t) return null;
+  return {titre:'Notes du praticien', color:'#2a7a4e', type:'notes', texte:t};
+}
 async function buildRapportPosturo() {
   const p = currentPatient;
   if(!p) return;
@@ -19486,6 +19493,9 @@ async function buildRapportPosturo() {
       img: visuals.semelle3d.dataUrl, st: visuals.semelle3d.status,
       imgG: visuals.semelle3dG.dataUrl, stG: visuals.semelle3dG.status});
   }
+  // Notes du praticien : toujours en DERNIER, seulement si la case est cochée et le texte non vide.
+  const _secNotes = _posturoSectionNotes(d);
+  if (_secNotes) sections.push(_secNotes);
 
   _buildRapportBody(p, d, prat, logo, sections);
 }
@@ -19827,6 +19837,8 @@ function _doBuildRapport(p, d, prat, logo, sections) {
           s.photos.map(function(ph){ return '<div style="break-inside:avoid;"><img src="'+ph+'" style="width:100%;border-radius:6px;border:1px solid #eaeaea;"/></div>'; }).join('') +
           '</div>';
       }
+    } else if(s.type === 'notes') {
+      bodyHtml += '<div class="item" style="white-space:pre-wrap;">' + _escHtml(s.texte) + '</div>';
     } else if(s.type === 'image') {
       if(s.img) bodyHtml += '<div style="text-align:center;padding:10px 0;"><img src="'+s.img+'" style="max-height:200px;border-radius:4px;"/></div>';
     } else if(s.items) {
@@ -27819,6 +27831,7 @@ function getBilanPosturoHTML() {
     <button class="btn posturo-tab" onclick="showPosturoSection(6)" id="ptab-6" style="font-size:11px;padding:4px 10px;">7. Buccal/Visuel</button>
     <button class="btn posturo-tab" onclick="showPosturoSection(7)" id="ptab-7" style="font-size:11px;padding:4px 10px;">8. Terrain/Synthèse</button>
     <button class="btn posturo-tab" onclick="showPosturoSection(8)" id="ptab-8" style="font-size:11px;padding:4px 10px;">9. Traitements</button>
+    <button class="btn posturo-tab" onclick="showPosturoSection(9)" id="ptab-9" style="font-size:11px;padding:4px 10px;">10. Notes libres</button>
   </div>
 
   <div class="posturo-section" id="psec-0" style="padding:0 20px;">
@@ -29572,6 +29585,18 @@ function getBilanPosturoHTML() {
         <div style="font-size:11px;color:#2a7a4e;font-weight:600;margin-bottom:6px;">📅 Prochain RDV</div>
         <input class="inp" id="po-prochain-rdv" type="date" style="background:#fff;color:#222;"/>
       </div>
+    </div>
+  </div>
+
+  <!-- Notes libres : dernier onglet. Imprimées dans le rapport seulement si la case est cochée ; jamais publiées sur le portail. -->
+  <div class="posturo-section" id="psec-9" style="padding:0 20px;display:none;">
+    <div class="card" style="margin-bottom:16px;">
+      <div class="field-lbl">Notes du praticien</div>
+      <div style="font-size:11px;color:var(--mut);margin-bottom:6px;">Ces notes restent privées : elles ne sont jamais publiées sur le portail du patient.</div>
+      <textarea class="inp" id="po-notes-libres" rows="14" placeholder="Texte libre, ou dictée avec le micro"></textarea>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;cursor:pointer;">
+        <input type="checkbox" id="po-notes-rapport"/> Inclure ces notes dans le rapport imprimé
+      </label>
     </div>
   </div>
 </div>`;
@@ -32533,6 +32558,8 @@ function _balayerBilanPosturo(d) {
   // #226-B — traitements en cours, chaussage, localisation/horaire douleur.
   d.tttCours=getPoVal('po-ttt-cours'); d.chaussage=getPoVal('po-chaussage');
   d.douleurDetail=getPoVal('po-douleur-detail'); d.notes=getPoVal('po-notes');
+  // Notes libres (dernier onglet) : texte + case « Inclure dans le rapport ».
+  d.notesLibres=getPoVal('po-notes-libres'); d.notesRapport=!!document.getElementById('po-notes-rapport')?.checked;
   d.douleur=getPosturoRadio('po-douleur'); d.eva=getPoVal('po-eva');
   d.terrainPred=getPosturoRadio('po-terrain-pred'); d.tactique=getPosturoRadio('po-tactique');
   d.terrain=getPosturoRadio('po-terrain'); d.tensionPrincipal=getPoVal('po-tension-principal');
@@ -32860,6 +32887,7 @@ function loadPosturoBilan() {
   // #226-B — traitements en cours, chaussage, localisation/horaire douleur.
   setPoVal('po-ttt-cours',d.tttCours); setPoVal('po-chaussage',d.chaussage);
   setPoVal('po-douleur-detail',d.douleurDetail); setPoVal('po-notes',d.notes);
+  setPoVal('po-notes-libres',d.notesLibres); { const _cn=document.getElementById('po-notes-rapport'); if(_cn) _cn.checked = d.notesRapport === true; }
   setPosturoRadio('po-douleur',d.douleur);
   if(d.eva!==undefined){setPoVal('po-eva',d.eva);const ev=document.getElementById('po-eva-val');if(ev)ev.textContent=d.eva;}
   setPosturoRadio('po-terrain-pred',d.terrainPred); setPosturoRadio('po-tactique',d.tactique);
@@ -33124,7 +33152,7 @@ function _injectMicButtons() {
     'po-travail','po-activite-quot','po-tension-principal','po-comp1','po-comp2',
     'po-comp3','po-comp-critique','po-bilan-dyn','po-course','po-test-flex-ant',
     'po-epines-loc','po-chaussure-type','po-hetero-h-uni','po-hetero-h-bi',
-    'po-hetero-v','po-biomec-articulaire','po-semelles-desc'];
+    'po-hetero-v','po-biomec-articulaire','po-semelles-desc','po-notes-libres'];
   poIds.forEach(function(id) {
     var el = document.getElementById(id);
     if(!el || el._micInjected) return;
