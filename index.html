@@ -804,6 +804,19 @@
 </div>
 
 
+<!-- ══ RAPPORT OSTÉOPATHIE (O4a) ══ -->
+
+<div class="page page-claire" id="pg-rapport-osteo" style="padding:0;background:#fff;">
+  <div style="position:sticky;top:0;z-index:100;background:#fff;padding:10px 20px;border-bottom:1px solid #ddd;display:flex;align-items:center;justify-content:space-between;">
+    <button onclick="nav('pg-osteo')" style="background:none;border:none;color:#888;font-size:13px;cursor:pointer;">← Bilan</button>
+    <span style="font-weight:700;color:var(--osteo-encre);">📄 Rapport ostéopathique</span>
+    <div style="display:flex;gap:6px;"><button onclick="printRapportOsteo()" class="no-print" style="background:var(--osteo-encre);color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:700;">🖨️ Imprimer / PDF</button></div>
+  </div>
+  <div id="rapport-osteo-body" style="padding:20px;max-width:860px;margin:0 auto;">
+    <div style="text-align:center;color:#888;padding:40px;">Chargement...</div>
+  </div>
+</div>
+
 <!-- ══ PRATICIENS ══ -->
 
 <div class="page page-claire" id="pg-posturo">
@@ -3438,6 +3451,7 @@
     <div class="osteo-haut">
       <button class="osteo-retour" onclick="nav('pg-patients')">← Patients</button>
       <h2 class="osteo-h2">🤲 Bilan Ostéopathie</h2>
+      <button type="button" class="osteo-retour" onclick="buildRapportOsteo()" style="margin-left:auto;">📄 Rapport</button>
     </div>
     <div id="osteo-patient-info" class="osteo-entete">Aucun patient sélectionné</div>
     <div id="osteo-onglets" class="osteo-onglets" role="tablist" aria-label="Sections du bilan ostéopathique"></div>
@@ -6025,6 +6039,7 @@
 <script src="js/bilan-osteo.js"></script>
 <script src="js/bilan-osteo-examen.js"></script>
 <script src="js/bilan-osteo-o3.js"></script>
+<script src="js/bilan-osteo-rapport.js"></script>
 <script src="js/storage.js"></script>
 <script src="js/admin.js"></script>
 

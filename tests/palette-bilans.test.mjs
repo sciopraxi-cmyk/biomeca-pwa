@@ -517,6 +517,7 @@ const JS_ENTIER = readFileSync(join(RACINE, 'js/biomeca.js'), 'utf8');
 // mécanisme que les six autres.
 const PAGES_CLAIRES = [
   'pg-osteo', // bilan ostéopathie, lot O1 : page ajoutée en clair d'emblée
+  'pg-rapport-osteo', // bilan ostéopathie, lot O4a : page du rapport (fond blanc, comme pg-rapport-posturo)
   'pg-sport',
   'pg-posturo',
   'pg-params',
