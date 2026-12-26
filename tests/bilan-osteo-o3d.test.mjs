@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import { RACINE } from './helpers/mirror-diff.mjs';
 import { SRC_BIOMECA } from './helpers/extraire-biomeca.mjs';
-import { proposerExercices, resoudre } from '../js/mannequin3d/exercices-auto.js?v=v378';
+import { proposerExercices, resoudre } from '../js/mannequin3d/exercices-auto.js?v=v379';
 
 const lire = (f) => readFileSync(join(RACINE, f), 'utf8');
 const SRC_O1 = lire('js/bilan-osteo.js');
@@ -192,7 +192,7 @@ describe('Câblage biomeca.js', () => {
     expect(SRC_BIOMECA).toContain('currentPatient.bilanDataOsteo');
     expect(SRC_BIOMECA).toContain("if (bilan === 'podo' || bilan === 'osteo') {");
   });
-  it('version au moins v378', () => {
+  it('version au moins v379', () => {
     expect(Number(lire('service-worker.js').match(/biomeca-v(\d+)/)[1])).toBeGreaterThanOrEqual(
       378
     );

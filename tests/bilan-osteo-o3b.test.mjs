@@ -302,7 +302,7 @@ describe('Câblage O3b', () => {
     expect(SRC_O1).toMatch(/_osteoHtmlTraitement\(\)/);
     expect(SRC_O1).toMatch(/_osteoMajTraitement\(d\);/);
   });
-  it('version du service worker au moins v378', () => {
+  it('version du service worker au moins v379', () => {
     const v = Number(lire('service-worker.js').match(/biomeca-v(\d+)/)[1]);
     expect(v).toBeGreaterThanOrEqual(376);
   });

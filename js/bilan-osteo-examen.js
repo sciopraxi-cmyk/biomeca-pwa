@@ -1,4 +1,4 @@
-/* global currentPatient, _oEsc, _oChk, _oTxt, _oBloc, _oNote, _oRadios, _osteoPsfsMoyenne */
+/* global currentPatient, _m3dVuesRapport, _m3dRapportHTML, _oEsc, _oChk, _oTxt, _oBloc, _oNote, _oRadios, _osteoPsfsMoyenne */
 // ============================================================================
 // Bilan ostéopathique — lot O2a : onglet 4 (observation et fonction) et
 // onglet 5 (examen par région : cervical, lombaire, bassin / sacro-iliaque,
@@ -3256,6 +3256,69 @@ function _osteoResumeAutresBilans(p) {
   });
 }
 
+/* ---------- Silhouette 3D (lecture seule) ---------- */
+
+// Source du mannequin : bilan postural en cours, sinon bilan sport en cours, sinon rien.
+// Aucune écriture : on ne renvoie qu'une référence au bilan source (rendu seulement).
+function _osteoSilhouetteSource(p) {
+  if (!p) return null;
+  const a = [
+    ['postural', p.bilanDataPosturo],
+    ['sport', p.bilanData],
+  ];
+  for (const [nom, bd] of a) {
+    const m = bd && bd.mannequin3d;
+    if (m && m.valeurs && Object.keys(m.valeurs).length) {
+      return { nom, bilan: bd, date: bd.date_consult || bd.date || '' };
+    }
+  }
+  return null;
+}
+
+function _osteoSilhouetteLegende(src) {
+  const d =
+    src.date && /^\d{4}-\d{2}-\d{2}/.test(src.date)
+      ? src.date.slice(0, 10).split('-').reverse().join('/')
+      : src.date;
+  return 'D’après le bilan ' + src.nom + (d ? ' du ' + _oEsc(d) : ' en cours (non daté)') + '.';
+}
+
+let _osteoSilhouetteCle = null;
+async function _osteoMajSilhouette() {
+  const box = document.getElementById('osteo-silhouette3d');
+  if (!box) return;
+  const src = _osteoSilhouetteSource(typeof currentPatient !== 'undefined' ? currentPatient : null);
+  if (!src) {
+    _osteoSilhouetteCle = null;
+    box.innerHTML =
+      '<div class="osteo-bandeau info">Aucun mannequin 3D renseigné dans un autre bilan.</div>';
+    return;
+  }
+  // Rendu au premier affichage de l'onglet, puis seulement si le mannequin source a changé.
+  if (box.offsetParent === null) return;
+  const cle = JSON.stringify([src.nom, src.date, src.bilan.mannequin3d]);
+  if (cle === _osteoSilhouetteCle) return;
+  _osteoSilhouetteCle = cle;
+  box.innerHTML = '<div class="osteo-bandeau info">Chargement de la silhouette…</div>';
+  let mq = null;
+  try {
+    mq = await _m3dVuesRapport(src.bilan, 'adulte');
+  } catch (_e) {
+    mq = null;
+  }
+  if (_osteoSilhouetteCle !== cle) return; // une mise à jour plus récente a pris la main
+  if (!mq || !mq.imgs) {
+    _osteoSilhouetteCle = null; // permettra une nouvelle tentative
+    box.innerHTML =
+      '<div class="osteo-bandeau info">Silhouette 3D indisponible pour le moment (le reste du bilan fonctionne).</div>';
+    return;
+  }
+  mq.meca = ''; // mécanismes lésionnels et profil/chaîne : relèvent du bilan postural
+  mq.profil = '';
+  box.innerHTML =
+    '<div class="osteo-note">' + _osteoSilhouetteLegende(src) + '</div>' + _m3dRapportHTML(mq);
+}
+
 /* ---------- 3. Gabarit ---------- */
 
 function _oxPills(key, opts, label) {
@@ -3643,6 +3706,13 @@ function _osteoHtmlObservation() {
         _oNote(
           'Résumé automatique des bilans déjà faits pour ce patient. Rien n’est modifié ici ; le détail se consulte dans chaque bilan.'
         )
+    ) +
+    _oBloc(
+      'Silhouette 3D du patient (lecture seule)',
+      '<div id="osteo-silhouette3d"></div>' +
+        _oNote(
+          'Reprise du mannequin 3D d’un autre bilan du patient. Rien n’est modifié ici ; pour le régler, ouvrez le bilan postural.'
+        )
     )
   );
 }
@@ -3697,6 +3767,7 @@ function _osteoMajExamen(d) {
   });
   const v = _osteoVasculaire(d);
   set('osteo-vasc-res', v.niveau, _osteoVasculaireTexte(v));
+  _osteoMajSilhouette();
   const box = document.getElementById('osteo-autres-bilans');
   if (box) {
     box.innerHTML = _osteoResumeAutresBilans(
