@@ -1036,6 +1036,8 @@ export async function rapportPedicurie() {
     ${fonction('_pedEscapeHtml')}
     ${fonction('genererSynthesePedicurie')}
     ${fonction('_pedInjectGalleryBlocks')}
+    ${fonction('_pedSectionNotesHTML')}
+    ${fonction('_pedLireNotes')}
     ${fonction('_pratLogoBlockHTML')}
     ${fonction('buildPedicurieRapportHTML')}
     genererSynthesePedicurie();
