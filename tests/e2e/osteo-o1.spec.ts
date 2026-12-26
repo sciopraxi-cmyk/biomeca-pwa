@@ -151,10 +151,10 @@ test.describe('Bilan ostéopathie O1', () => {
     await expect(page.locator('#osteo-sbt-res')).toContainText('score total 7 / 9');
     await capture(page, '4-drapeaux');
 
-    // Onglet pas encore livré (9 Programme = O3c).
+    // Onglet 9 Programme (O3c) : bloc « Programme du patient » monté.
     await page.click('#osteo-onglet-8');
-    await expect(page.locator('#osec-8')).toContainText('pas encore disponible');
-    await capture(page, '5-onglet-a-venir');
+    await expect(page.locator('#osec-8')).toContainText('Programme du patient');
+    await capture(page, '5-onglet-programme');
 
     // Retour à la liste (capture avant de quitter) puis bandeau « en cours ».
     await page.click('#pg-osteo .osteo-retour');

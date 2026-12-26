@@ -5084,7 +5084,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v376';
+const APP_BUILD = 'v377';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -26426,7 +26426,7 @@ function clearPiedsCanvas() {
 const FICHES_SYSTEMES = {
   'systeme-visuel': {
     label: '👁️ Système visuel',
-    bilans: ['sport', 'posturo'],
+    bilans: ['sport', 'posturo', 'osteo'],
     subs: [
       "1. Exercices avant et après la rééducation oculaire",
       "2. Rééducation problème de fixation",
@@ -26436,7 +26436,7 @@ const FICHES_SYSTEMES = {
   },
   'systeme-vestibulaire': {
     label: '👂 Système vestibulaire',
-    bilans: ['sport', 'posturo'],
+    bilans: ['sport', 'posturo', 'osteo'],
     subs: [
       "1. Rééducation pour un canal semi circulaire latéral",
       "2. Rééducation pour un Moro ou un canal postérieur",
@@ -26453,19 +26453,19 @@ const FICHES_SYSTEMES = {
   },
   'reeduc-pied': {
     label: '🦶 Rééducation du pied',
-    bilans: ['sport', 'posturo'],
+    bilans: ['sport', 'posturo', 'osteo'],
     // La fiche « 1. Rééducation du pied » (28 jours) n'est plus un exercice : c'est le programme de renforcement des
     // muscles profonds des pieds, coché dans « Programme du patient ». Restent les exercices du pied (EXERCICES_PIED_ENFANT).
     subs: []
   },
   'systeme-mandibulaire': {
     label: '🦷 Système mandibulaire',
-    bilans: ['sport', 'posturo'],
+    bilans: ['sport', 'posturo', 'osteo'],
     subs: ["1. Rééducation de la mâchoire"]
   },
   'reeduc-terrain': {
     label: '🏃 Rééducation terrain moteur',
-    bilans: ['sport', 'posturo'],
+    bilans: ['sport', 'posturo', 'osteo'],
     subs: [
       "1. Rééducation d'un patient en excès de schéma aérien",
       "2. Rééducation d'un patient en excès de schéma terrien"
@@ -26473,7 +26473,7 @@ const FICHES_SYSTEMES = {
   },
   'reeduc-chaines': {
     label: '⛓️ Rééducation chaînes musculaires',
-    bilans: ['sport', 'posturo'],
+    bilans: ['sport', 'posturo', 'osteo'],
     subs: [
       "1. Rééduc d'un excès de chaîne de flexion",
       "2. Rééduc d'un excès de chaîne d'extension",
@@ -26521,12 +26521,12 @@ const FICHES_SYSTEMES = {
   },
   'reeduc-posturale': {
     label: '🧍 Rééducation posturale',
-    bilans: ['sport', 'posturo'],
+    bilans: ['sport', 'posturo', 'osteo'],
     subs: ["10. Exercices chaînes posturales"]
   },
   'reeduc-articulaire': {
     label: '🦴 Rééducation articulaire',
-    bilans: ['posturo'],
+    bilans: ['posturo', 'osteo'],
     subs: ["11. Exercices chaînes articulaires"]
   },
   'pathologies-genou': {
@@ -26556,7 +26556,7 @@ const FICHES_SYSTEMES = {
   },
   'respi-posture': {
     label: '🌬️ Rééducation par la respiration (posture)',
-    bilans: ['posturo'],
+    bilans: ['posturo', 'osteo'],
     subs: [
       "1. Exercices autour du diaphragme",
       "2. Tempos respiratoires",
@@ -26672,6 +26672,12 @@ function _exoSubsSecours(slug, cfg) {
 }
 function _exoBibCats(bilan) {
   const podo = bilan === 'podo';
+  // Ostéo : étiquetage dans la liste de secours du code ; tant que la base n'étiquette aucune catégorie « osteo », on l'utilise.
+  if (bilan === 'osteo' && _exoBib && !_exoBib.some(c => c.bilans && c.bilans.includes('osteo'))) {
+    return Object.entries(FICHES_SYSTEMES)
+      .filter(([slug, cfg]) => !_EXO_PATHO_SLUGS.includes(slug) && cfg.bilans.includes('osteo'))
+      .map(([slug, cfg]) => ({ value: slug, label: cfg.label, subs: _exoSubsSecours(slug, cfg) }));
+  }
   if (!_exoBib) {
     return Object.entries(FICHES_SYSTEMES)
       .filter(([slug, cfg]) => (podo ? !_EXO_PODO_EXCLUES.includes(slug) : !_EXO_PATHO_SLUGS.includes(slug) && cfg.bilans.includes(bilan)))
@@ -26764,7 +26770,7 @@ async function exoBibRafraichir() {
 }
 // Remet à jour tous les select.exo-sys / .exo-sub déjà présents en gardant les valeurs choisies.
 function _exoBibRepeuplerSelects() {
-  [['#ssec-9 select.exo-sys', 'sport'], ['#pg-bilan-posturo select.exo-sys', 'posturo'], ['#pg-podopediatrie select.exo-sys', 'podo']].forEach(([q, bilan]) => {
+  [['#ssec-9 select.exo-sys', 'sport'], ['#pg-bilan-posturo select.exo-sys', 'posturo'], ['#pg-podopediatrie select.exo-sys', 'podo'], ['#osec-8 select.exo-sys', 'osteo']].forEach(([q, bilan]) => {
     const html = _genSysOptionsHTML(bilan);
     document.querySelectorAll(q).forEach(sel => {
       const prev = sel.value;
@@ -26787,7 +26793,7 @@ function _exoBibRepeuplerSelects() {
 // Deux cases : programme de renforcement des muscles profonds des pieds (28 jours) et circuits d'exercices
 // (Express 1 et 2 ensemble, Échauffement), chacun avec sa période. Par défaut : début le lendemain du bilan,
 // fin = début + 27 jours (28 jours d'exercices) ; le praticien peut tout modifier.
-// Préfixes : sp (sport), po (posturo), pd (podopédiatrie). Données : { pied, express, chauffe } = { actif, debut, fin }.
+// Préfixes : sp (sport), po (posturo), pd (podopédiatrie), os (ostéopathie, sans les programmes de réathlétisation). Données : { pied, express, chauffe } = { actif, debut, fin }.
 function _progJour(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
   return m ? Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000) : null;
@@ -27141,8 +27147,8 @@ const _PIED_JOURS = [
   ['plantar-massage-ball']
 ];
 // Exercices modifiés par le praticien : { '3': ['cle', …] } (seuls les jours différents de la fiche) ; gardés dans programmes.pied.modifs.
-var _progModifs = { sp: {}, po: {}, pd: {} };
-var _progPiedOuvert = { sp: false, po: false, pd: false };
+var _progModifs = { sp: {}, po: {}, pd: {}, os: {} };
+var _progPiedOuvert = { sp: false, po: false, pd: false, os: false };
 const _PIED_JOURS_SEM = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
 function _piedLib(cle) {
   const l = typeof EXERCICES_PIED_ENFANT !== 'undefined' ? EXERCICES_PIED_ENFANT : [];
@@ -27192,7 +27198,7 @@ function _progPiedRetablir(pref, jour) {
 function _progPiedRafraichir(pref) {
   _progMaj(pref);
   // Le menu modifié est remplacé par le nouveau tableau : on demande donc nous-mêmes la sauvegarde automatique.
-  const flavor = pref === 'sp' ? 'sport' : pref === 'po' ? 'posturo' : 'podopediatrie';
+  const flavor = pref === 'sp' ? 'sport' : pref === 'po' ? 'posturo' : pref === 'os' ? 'osteo' : 'podopediatrie';
   if (typeof _scheduleBilanAutosave === 'function') _scheduleBilanAutosave(flavor);
 }
 function _progPiedTableauHTML(pref, p) {
@@ -27436,6 +27442,7 @@ function _progDateBilan(pref) {
   let v = '';
   if (pref === 'po') { const e = document.getElementById('po-date-consult'); v = e ? e.value : ''; }
   if (pref === 'pd') { const e = document.querySelector('#pg-podopediatrie [data-field="podo_date_consult"]'); v = e ? e.value : ''; }
+  if (pref === 'os') { const e = document.querySelector('#pg-osteo [data-field="os_date_consult"]'); v = e ? e.value : ''; }
   return _progJour(v) !== null ? v : _progISO(Math.floor(Date.now() / 86400000));
 }
 function _progLire(pref) {
@@ -27490,11 +27497,11 @@ function _progMaj(pref) {
     const ch = document.getElementById('po-circ-ch');
     if (ch) ch.style.display = p.chauffe.actif ? '' : 'none';
   }
-  if (pref === 'pd') {
-    ['pd-circ-c1', 'pd-circ-c2'].forEach((id) => { const e = document.getElementById(id); if (e) e.style.display = p.express.actif ? '' : 'none'; });
-    const c = document.getElementById('pd-circ-ch');
+  if (pref === 'pd' || pref === 'os') {
+    [pref + '-circ-c1', pref + '-circ-c2'].forEach((id) => { const e = document.getElementById(id); if (e) e.style.display = p.express.actif ? '' : 'none'; });
+    const c = document.getElementById(pref + '-circ-ch');
     if (c) c.style.display = p.chauffe.actif ? '' : 'none';
-    const bt = document.querySelector('#pd-circuits-tables .exo-auto-btn');
+    const bt = document.querySelector('#' + pref + '-circuits-tables .exo-auto-btn');
     if (bt) bt.style.display = p.express.actif ? '' : 'none';
   }
   const err = [];
@@ -27541,8 +27548,8 @@ function _progHTML(pref) {
     '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#222;font-weight:600;margin-top:8px;"><input type="checkbox" id="' + pref + '-prog-circ-on" onchange="_progChange(\'' + pref + '\',\'circ\')"/> Circuits d\'exercices</label>' +
     '<div id="' + pref + '-prog-circ-detail" style="display:none;margin-left:22px;">' +
     ligne('express', 'Circuits Express 1 et 2') + ligne('chauffe', 'Circuit Échauffement') + '</div>' +
-    '<div style="font-size:12px;color:#222;font-weight:600;margin-top:10px;">📄 Programmes de réathlétisation <span style="font-weight:400;color:#666;">(fiche PDF seule sur le compte du patient, sans chronomètre)</span></div>' +
-    _PROG_PATHO.map((x) => '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#222;margin:3px 0 0 8px;"><input type="checkbox" id="' + pref + '-prog-pat-' + x[0] + '" onchange="_progMaj(\'' + pref + '\')"> ' + _escHtml(x[1]) + '</label>').join('') +
+    (pref === 'os' ? '' : '<div style="font-size:12px;color:#222;font-weight:600;margin-top:10px;">📄 Programmes de réathlétisation <span style="font-weight:400;color:#666;">(fiche PDF seule sur le compte du patient, sans chronomètre)</span></div>' +
+    _PROG_PATHO.map((x) => '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#222;margin:3px 0 0 8px;"><input type="checkbox" id="' + pref + '-prog-pat-' + x[0] + '" onchange="_progMaj(\'' + pref + '\')"> ' + _escHtml(x[1]) + '</label>').join('')) +
     '<div id="' + pref + '-prog-resume" style="font-size:11px;color:#2a7a4e;margin-top:8px;line-height:1.6;"></div></div>';
 }
 function _joursBlocHTML(pref) {
@@ -27553,15 +27560,15 @@ function _joursBlocHTML(pref) {
 }
 // Un jour coché ou décoché met aussitôt à jour le résumé vert des séances.
 document.addEventListener('change', function (e) {
-  const m = e.target && e.target.name ? /^(sp|po|pd)-jours-/.exec(e.target.name) : null;
+  const m = e.target && e.target.name ? /^(sp|po|pd|os)-jours-/.exec(e.target.name) : null;
   if (m) _progMaj(m[1]);
 });
 function _progMonter(pref) {
   const w = document.getElementById(pref + '-programmes-wrap');
   if (!w || w.getAttribute('data-monte')) return;
-  w.innerHTML = _progHTML(pref) + (pref === 'pd' ? _joursBlocHTML('pd') + _podoCircuitsHTML() : '');
+  w.innerHTML = _progHTML(pref) + (pref === 'pd' ? _joursBlocHTML('pd') + _podoCircuitsHTML() : '') + (pref === 'os' ? _joursBlocHTML('os') + _podoCircuitsHTML('os', 'osteo') : '');
   w.setAttribute('data-monte', '1');
-  if (pref === 'pd') _circChauffeBrancher('pd', document.getElementById('pd-circuits-tables'));
+  if (pref === 'pd' || pref === 'os') _circChauffeBrancher(pref, document.getElementById(pref + '-circuits-tables'));
   if (pref === 'pd') _exoAutoBouton('podo');
   if (pref === 'po') {
     // Posturo : le tableau Échauffement est ajouté en fin de la carte des circuits Express (apparaît quand la case est cochée).
@@ -27575,7 +27582,7 @@ function _progMonter(pref) {
       _circChauffeSync('po');
     }
   }
-  if (pref === 'pd') _circChauffeSync('pd');
+  if (pref === 'pd' || pref === 'os') _circChauffeSync(pref);
   _progMaj(pref);
 }
 // Tableau « Circuit Échauffement » rempli automatiquement (podopédiatrie `pd`, posturo `po`).
@@ -27634,46 +27641,50 @@ function _circChauffeBrancher(pref, zone) {
   zone.addEventListener('input', surChangement);
 }
 // Podopédiatrie : tableaux Express 1, Express 2 et Échauffement (catégorie → exercice de la bibliothèque).
-function _podoCircuitsHTML() {
-  const opts = _genSysOptionsHTML('podo');
+function _podoCircuitsHTML(pref, bilan) {
+  pref = pref || 'pd';
+  bilan = bilan || 'podo';
+  const opts = _genSysOptionsHTML(bilan);
   const sel = '<select class="inp exo-sys" style="font-size:10px;background:#fff;color:#222;" onchange="updateExerciceSubMenu(this)">' + opts + '</select>';
   const bloc = (cle, titre) => {
-    let h = '<div id="pd-circ-' + cle + '" style="display:none;margin-bottom:10px;"><div class="podo-field-lbl">' + titre + '</div>';
+    let h = '<div id="' + pref + '-circ-' + cle + '" style="display:none;margin-bottom:10px;"><div class="podo-field-lbl">' + titre + '</div>';
     for (let i = 1; i <= 4; i++) {
       h += '<div class="exo-stack" style="display:flex;flex-direction:column;gap:4px;background:#fff;border:1px solid #a9dfbf;border-radius:8px;padding:6px 8px;margin-bottom:4px;"><span style="font-size:10px;color:#2a7a4e;font-weight:700;">30s (20/10) — Exercice ' + i + '</span>' +
         '<div style="display:flex;gap:4px;flex-wrap:wrap;">' + sel + sel + sel + '</div>' +
-        '<input class="inp" id="pd-' + cle + '-ex' + i + '-libre" placeholder="Exercice libre (facultatif)" style="font-size:11px;background:#fff;color:#222;"/></div>';
+        '<input class="inp" id="' + pref + '-' + cle + '-ex' + i + '-libre" placeholder="Exercice libre (facultatif)" style="font-size:11px;background:#fff;color:#222;"/></div>';
     }
     return h + '</div>';
   };
-  return '<div id="pd-circuits-tables" style="margin-top:6px;">' +
+  return '<div id="' + pref + '-circuits-tables" style="margin-top:6px;">' +
     bloc('c1', 'Circuit Express 1 (Demi Tabata 2 min)') + bloc('c2', 'Circuit Express 2 (Demi Tabata 2 min)') +
-    _circChauffeBlocHTML('pd', 'podo') + '</div>';
+    _circChauffeBlocHTML(pref, bilan) + '</div>';
 }
 const _PODO_VIDE = { sys: ['', '', ''], sub: ['', '', ''], sysLib: ['', '', ''], subLib: ['', '', ''], libre: '' };
 function _podoSyncChauffe() { _circChauffeSync('pd'); }
-function _podoCircuitsLire() {
-  _circChauffeSync('pd');
-  const ratio = (document.getElementById('pd-ch-ratio') || {}).value || '30/30';
-  const lire = (cle, n) => Array.from({ length: n }, (_, k) => _lireLigneCircuit(document.getElementById('pd-' + cle + '-ex' + (k + 1) + '-libre')));
+function _podoCircuitsLire(pref) {
+  pref = pref || 'pd';
+  _circChauffeSync(pref);
+  const ratio = (document.getElementById(pref + '-ch-ratio') || {}).value || '30/30';
+  const lire = (cle, n) => Array.from({ length: n }, (_, k) => _lireLigneCircuit(document.getElementById(pref + '-' + cle + '-ex' + (k + 1) + '-libre')));
   return { c1: lire('c1', 4), c2: lire('c2', 4), ch: lire('ch', 8).map((e) => Object.assign(e, { ratio })), ratio };
 }
-function _podoCircuitsEcrire(c) {
+function _podoCircuitsEcrire(c, pref) {
+  pref = pref || 'pd';
   const prev = _sportTttCopying;
   _sportTttCopying = true;
   try {
     ['c1', 'c2'].forEach((cle) => {
       for (let k = 0; k < 4; k++) {
-        const libre = document.getElementById('pd-' + cle + '-ex' + (k + 1) + '-libre');
+        const libre = document.getElementById(pref + '-' + cle + '-ex' + (k + 1) + '-libre');
         if (libre) _writeSportTttExo(libre, (c && c[cle] && c[cle][k]) || _PODO_VIDE);
       }
     });
   } finally {
     _sportTttCopying = prev;
   }
-  const r = document.getElementById('pd-ch-ratio');
+  const r = document.getElementById(pref + '-ch-ratio');
   if (r) r.value = (c && (c.ratio || (c.ch && c.ch[0] && c.ch[0].ratio))) || '30/30';
-  _circChauffeSync('pd');
+  _circChauffeSync(pref);
 }
 // Texte d'un circuit pour le rapport podopédiatrie : « ex.1 Catégorie → Exercice ; ex.2 … ».
 function _podoCircuitTexte(liste, ratio) {

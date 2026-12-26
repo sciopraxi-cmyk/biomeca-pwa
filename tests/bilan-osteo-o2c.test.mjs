@@ -271,7 +271,7 @@ describe('Affichages déduits (_osteoMajMesures)', () => {
 });
 
 describe('Câblage O2c (onglet actif, montage, rafraîchissement)', () => {
-  it('l’onglet 6 « Mesures » est actif, le 9 reste à venir (O3c)', () => {
+  it('l’onglet 6 « Mesures » est actif, le 9 est actif aussi (O3c)', () => {
     const o = run('JSON.parse(JSON.stringify(OSTEO_ONGLETS))');
     expect(o[5]).toMatchObject({ n: 'Mesures', lot: 'O2c' });
     expect(o[5].prevu).toBeUndefined();
@@ -279,7 +279,7 @@ describe('Câblage O2c (onglet actif, montage, rafraîchissement)', () => {
     expect(o[6].prevu).toBeUndefined();
     expect(o[7]).toMatchObject({ n: 'Traitement' });
     expect(o[7].prevu).toBeUndefined();
-    expect(o[8].prevu).toBeTruthy();
+    expect(o[8].prevu).toBeUndefined();
     expect(o.length).toBe(9);
   });
   it('bilan-osteo.js monte l’onglet Mesures et rafraîchit ses affichages', () => {

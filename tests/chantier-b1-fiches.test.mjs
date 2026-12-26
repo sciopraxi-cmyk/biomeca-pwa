@@ -8,7 +8,7 @@ const FICHES = new Function(objet('FICHES_SYSTEMES') + '\nreturn FICHES_SYSTEMES
 
 describe('chantier B lot 1 : liste de secours', () => {
   it('« Rééducation posturale » est proposée au sport ET au posturo', () => {
-    expect(FICHES['reeduc-posturale'].bilans).toEqual(['sport', 'posturo']);
+    expect(FICHES['reeduc-posturale'].bilans).toEqual(['sport', 'posturo', 'osteo']);
   });
   it("« Faim d'air » est dans les deux catégories de respiration, avec le numéro suivant", () => {
     expect(FICHES['respi-sport'].subs.at(-1)).toBe("8. Faim d'air");
