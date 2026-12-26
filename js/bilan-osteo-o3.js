@@ -1,7 +1,7 @@
 /* global currentPatient, _oEsc, _oBloc, _oNote, _oTxt, _oRadios, _oChk -- js/bilan-osteo.js (chargé avant) */
-/* global OSTEO_REGIONS, _osteoResumeAutresBilans -- js/bilan-osteo-examen.js (chargé avant) */
+/* global OSTEO_REGIONS, _osteoRegion, _osteoResumeAutresBilans -- js/bilan-osteo-examen.js (chargé avant) */
 /* global _progLire, _progEcrire, _lireJoursCircuits, _ecrireJoursCircuits, _podoCircuitsLire, _podoCircuitsEcrire, _progMaj -- js/biomeca.js */
-/* exported _osteoHtmlProgramme, _osteoLireProgramme, _osteoEcrireProgramme, _osteoHtmlSynthese, _osteoMajSynthese, _osteoDoseSuggest, _osteoHtmlTraitement, _osteoMajTraitement, osteoTrAjouter */
+/* exported _osteoAutoContexte, _osteoHtmlProgramme, _osteoLireProgramme, _osteoEcrireProgramme, _osteoHtmlSynthese, _osteoMajSynthese, _osteoDoseSuggest, _osteoHtmlTraitement, _osteoMajTraitement, osteoTrAjouter */
 // ============================================================================
 // Bilan ostéopathique — lot O3a : onglet 7 « Synthèse » (hypothèses,
 // classification, dysfonctions somatiques, sévérité-irritabilité-nature
@@ -491,4 +491,68 @@ function _osteoEcrireProgramme(d) {
   _ecrireJoursCircuits('os', d.joursCircuits);
   _podoCircuitsEcrire(d.circuitsOs, 'os');
   _progMaj('os'); // résumé des séances : après la restauration des jours
+}
+
+// ============================================================================
+// Lot O3d : contexte du bouton « Proposer les exercices des circuits » (moteur
+// js/mannequin3d/exercices-auto.js). Fonction pure : d = champs du bilan ostéo,
+// patient = fiche (pour le bilan postural : pied, chaînes). Règles validées par
+// Joël le 25/12/2026. Seuils d'équilibre : unipodal < 30 s ou écart D/G > 5 s.
+// ============================================================================
+const OSTEO_UNIPODAL_MAX_S = 30;
+const OSTEO_UNIPODAL_ECART_S = 5;
+const OSTEO_HYP_VESTIBULAIRES = [
+  ['vertige_cervical', 'hypothèse : vertige d’origine cervicale'],
+  ['cephalee_cervicogene', 'hypothèse : céphalée cervicogène'],
+];
+function _osteoNombre(v) {
+  if (v === undefined || v === null || String(v).trim() === '') return null;
+  const n = Number(String(v).replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+}
+function _osteoAutoContexte(d, patient) {
+  d = d || {};
+  const post = (patient && patient.bilanDataPosturo) || {};
+  const equilibre = [];
+  const uD = _osteoNombre(d.os_obs_unipodal_d);
+  const uG = _osteoNombre(d.os_obs_unipodal_g);
+  if (uD !== null && uD < OSTEO_UNIPODAL_MAX_S)
+    equilibre.push('unipodal droit ' + uD + ' s (moins de 30 s)');
+  if (uG !== null && uG < OSTEO_UNIPODAL_MAX_S)
+    equilibre.push('unipodal gauche ' + uG + ' s (moins de 30 s)');
+  if (uD !== null && uG !== null && Math.abs(uD - uG) > OSTEO_UNIPODAL_ECART_S)
+    equilibre.push('écart droite/gauche de ' + Math.abs(uD - uG) + ' s au unipodal');
+  const visuel = [];
+  if (d.os_obs_romberg === 'anterieur') visuel.push('Romberg antériorisé');
+  const motifs = [];
+  if (d.os_obs_romberg === 'lateralise')
+    motifs.push(
+      'Romberg latéralisé' +
+        (d.os_obs_romberg_cote
+          ? ' à ' + (d.os_obs_romberg_cote === 'droite' ? 'droite' : 'gauche')
+          : '')
+    );
+  const cats = Object.keys(d)
+    .filter((k) => /^os_hyp_(p|d\d+)_cat$/.test(k))
+    .map((k) => d[k]);
+  OSTEO_HYP_VESTIBULAIRES.forEach((h) => {
+    if (cats.includes(h[0])) motifs.push(h[1]);
+  });
+  const atm = [];
+  const regAtm = typeof _osteoRegion === 'function' ? _osteoRegion('atm') : null;
+  if (regAtm)
+    regAtm.tests.forEach((t) => {
+      if (d['os_ex_atm_' + t.id + '_res'] === 'plus') atm.push('test ATM positif : ' + t.fr);
+    });
+  return {
+    bilan: 'osteo',
+    valeurs: (post.mannequin3d && post.mannequin3d.valeurs) || null,
+    analyseVues: post._postureAnalysis || null,
+    neuro: {},
+    equilibre: equilibre,
+    visuel: visuel,
+    atm: atm,
+    vestibulaireRenseigne: motifs.length > 0,
+    vestibulaireMotif: motifs.join(', '),
+  };
 }

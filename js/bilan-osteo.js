@@ -1,7 +1,7 @@
 /* global _osteoHtmlObservation, _osteoHtmlExamen, _osteoHtmlMesures, _osteoHtmlSynthese, _osteoHtmlTraitement, _osteoHtmlProgramme, _osteoLireProgramme, _osteoEcrireProgramme, _osteoMajExamen, _osteoMajMesures, _osteoMajSynthese, _osteoMajTraitement, _osteoInfobulle, OSTEO_DESCRIPTIONS -- js/bilan-osteo-examen.js / js/bilan-osteo-o3.js (chargés après ce fichier) */
 /* global currentPatient, patients, savePatients, selectPatient, nav, renderPatientList, showAccessRestrictedModal, _etatSauvegarde, _updateBilanHeaders, _todayISO, _progMonter */
 /* global _intentionalReduction:writable */
-/* exported _intentionalReduction, creerBilanOsteo, ouvrirBilanOsteo, abandonnerBilanOsteo, finalizeBilanOsteo, supprimerBilanOsteo, saveOsteoBilan, showOsteoSection, syncOpenedBilanOsteoToHistory */
+/* exported _intentionalReduction, _osteoLireDOM, creerBilanOsteo, ouvrirBilanOsteo, abandonnerBilanOsteo, finalizeBilanOsteo, supprimerBilanOsteo, saveOsteoBilan, showOsteoSection, syncOpenedBilanOsteoToHistory */
 // ============================================================================
 // Bilan ostéopathique — lot O1 (squelette, accueil/consentement, anamnèse,
 // drapeaux, STarT Back). Script classique chargé APRÈS js/biomeca.js : il
