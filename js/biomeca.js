@@ -5084,7 +5084,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v381';
+const APP_BUILD = 'v383';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -33230,6 +33230,33 @@ function _injectPodopediatrieMicButtons() {
     })(el.id, btn);
     el.parentNode.insertBefore(btn, el.nextSibling);
   });
+}
+
+// O3f — micros 🎤 du bilan ostéo : tous les champs texte libres (textarea + input texte), y compris ceux des
+// séances ajoutées plus tard. Pas de micro sur les champs numériques, dates, cases, boutons radio, listes.
+// Idempotent (garde _micInjected). Le micro est rangé dans le libellé du champ, à droite.
+function _injectOsteoMicButtons() {
+  document
+    .querySelectorAll('#pg-osteo textarea.osteo-field, #pg-osteo input.osteo-field[type="text"]')
+    .forEach(function (el) {
+      if (el._micInjected) return;
+      var df = el.dataset.field;
+      if (!el.id) {
+        if (!df) return;
+        el.id = 'osf-' + df;
+      }
+      el._micInjected = true;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'osteo-mic';
+      btn.title = 'Dicter dans ce champ';
+      btn.setAttribute('aria-label', 'Dicter dans ce champ');
+      btn.innerHTML = '&#127908;';
+      btn.onclick = function () {
+        startDictation(el.id, btn);
+      };
+      el.parentNode.insertBefore(btn, el.nextSibling);
+    });
 }
 
 function startDictation(targetId, btn) {

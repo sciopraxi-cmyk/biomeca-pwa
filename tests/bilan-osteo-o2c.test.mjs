@@ -280,7 +280,7 @@ describe('Câblage O2c (onglet actif, montage, rafraîchissement)', () => {
     expect(o[7]).toMatchObject({ n: 'Traitement' });
     expect(o[7].prevu).toBeUndefined();
     expect(o[8].prevu).toBeUndefined();
-    expect(o.length).toBe(9);
+    expect(o.length).toBe(10);
   });
   it('bilan-osteo.js monte l’onglet Mesures et rafraîchit ses affichages', () => {
     expect(SRC_O1).toMatch(/_osteoHtmlMesures\(\)/);

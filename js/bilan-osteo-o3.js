@@ -461,6 +461,7 @@ function osteoTrAjouter() {
   champ.dispatchEvent(new Event('input', { bubbles: true }));
   const nouvelle = document.getElementById('osteo-tr-seance-' + suivant);
   if (nouvelle) nouvelle.open = true;
+  if (typeof _injectOsteoMicButtons === 'function') _injectOsteoMicButtons();
 }
 
 // ============================================================================

@@ -411,7 +411,7 @@ describe('Câblage O2a (onglets, index.html, service worker, eslint)', () => {
     expect(o[6].prevu).toBeUndefined();
     expect(o[7].prevu).toBeUndefined();
     expect(o[8].prevu).toBeUndefined();
-    expect(o.length).toBe(9);
+    expect(o.length).toBe(10);
   });
   it('script chargé une seule fois, juste après bilan-osteo.js', () => {
     expect(html).toContain(
