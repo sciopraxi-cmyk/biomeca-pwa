@@ -117,8 +117,8 @@ describe('#268 bilan Posturo — les quatre règles ciblées de la feuille', () 
       expect(Object.keys(declarationsCiblees(r.selecteur)).length, r.selecteur).toBeGreaterThan(0);
   });
 
-  it('Q1. Onglets : les neuf, et pas un onglet hors du bilan', () => {
-    expect(vise(ONGLET)).toBe(9);
+  it('Q1. Onglets : les dix, et pas un onglet hors du bilan', () => {
+    expect(vise(ONGLET)).toBe(10);
     const dehors = analyser('<div id="pg-posturo"><button class="posturo-tab">x</button></div>')
       .enfants[0];
     expect(ONGLET.predicat(dehors.enfants[0], [dehors])).toBe(false);

@@ -17,6 +17,7 @@
 [3,"button",[["class","btn posturo-tab"],["id","ptab-6"],["onclick","showPosturoSection(6)"]],"7. Buccal/Visuel"],
 [3,"button",[["class","btn posturo-tab"],["id","ptab-7"],["onclick","showPosturoSection(7)"]],"8. Terrain/Synthèse"],
 [3,"button",[["class","btn posturo-tab"],["id","ptab-8"],["onclick","showPosturoSection(8)"]],"9. Traitements"],
+[3,"button",[["class","btn posturo-tab"],["id","ptab-9"],["onclick","showPosturoSection(9)"]],"10. Notes libres"],
 [2,"div",[["class","posturo-section"],["id","psec-0"]],""],
 [3,"div",[],""],
 [4,"div",[],"🧑‍⚕️ Informations patient"],
@@ -2531,5 +2532,12 @@
 [9,"input",[["name","po-t8"],["type","radio"],["value","non"]],""],
 [5,"div",[],""],
 [6,"div",[],"📅 Prochain RDV"],
-[6,"input",[["class","inp"],["id","po-prochain-rdv"],["type","date"]],""]
+[6,"input",[["class","inp"],["id","po-prochain-rdv"],["type","date"]],""],
+[3,"div",[["class","posturo-section"],["id","psec-9"]],""],
+[4,"div",[["class","card"]],""],
+[5,"div",[["class","field-lbl"]],"Notes du praticien"],
+[5,"div",[],"Ces notes restent privées : elles ne sont jamais publiées sur le portail du patient."],
+[5,"textarea",[["class","inp"],["id","po-notes-libres"],["placeholder","Texte libre, ou dictée avec le micro"],["rows","14"]],""],
+[5,"label",[],"Inclure ces notes dans le rapport imprimé"],
+[6,"input",[["id","po-notes-rapport"],["type","checkbox"]],""]
 ]
