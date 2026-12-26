@@ -112,16 +112,14 @@ describe('Affichage', () => {
     expect(box.innerHTML).toContain('Aucun mannequin 3D renseigné dans un autre bilan');
     expect(appels).toHaveLength(0);
   });
-  it('rend les vues, la date du bilan source, sans mécanismes ni profil', async () => {
+  it('rend les vues, la date du bilan source, avec mécanismes et chaîne musculaire retenus', async () => {
     const p = { bilanData: { mannequin3d: M(), date_consult: '2026-03-05' } };
     const { ctx, box, appels } = monter({ patient: p });
     await vm.runInContext('_osteoMajSilhouette()', ctx);
     expect(appels).toHaveLength(1);
     expect(appels[0][1]).toBe('adulte');
     expect(box.innerHTML).toContain('bilan sport du 05/03/2026');
-    expect(box.innerHTML).toContain('RAPPORT[Épaule D haute||]');
-    expect(box.innerHTML).not.toContain('MECA');
-    expect(box.innerHTML).not.toContain('PROFIL');
+    expect(box.innerHTML).toContain('RAPPORT[Épaule D haute|MECA|PROFIL]');
   });
   it('bilan en cours sans date : le dit', async () => {
     const { ctx, box } = monter({ patient: { bilanDataPosturo: { mannequin3d: M() } } });
@@ -161,6 +159,88 @@ describe('Affichage', () => {
     expect(box.innerHTML).toContain('Silhouette 3D indisponible');
     await vm.runInContext('_osteoMajSilhouette()', ctx);
     expect(appels).toHaveLength(2);
+  });
+});
+
+describe('Chaîne musculaire non retenue (mode postural, écran seulement)', () => {
+  const stub = (ctx, retour) => {
+    const appels = [];
+    ctx._osteoChargerMannequin = async () => ({
+      definirSeuils() {},
+      htmlProfilRapport: (valeurs, retenu, c) => {
+        appels.push([valeurs, retenu, c]);
+        return retour;
+      },
+    });
+    return appels;
+  };
+  it('non retenue dans le bilan postural : calculée et montrée, étiquetée', async () => {
+    const p = { bilanDataPosturo: { mannequin3d: M({ bassin: 2 }) } };
+    const { ctx, box } = monter({
+      patient: p,
+      rendu: { imgs: { profilD: 'a', angles: { yeux: 1.5 } }, lignes: ['L'], meca: '', profil: '' },
+    });
+    const appels = stub(ctx, '<div>CHAINE</div>');
+    await vm.runInContext('_osteoMajSilhouette()', ctx);
+    expect(box.innerHTML).toContain('Chaîne musculaire non retenue dans le bilan postural');
+    expect(box.innerHTML).toContain('absente du rapport');
+    expect(box.innerHTML).toContain('<div>CHAINE</div>');
+    expect(appels[0][0].bassin).toBe(2);
+    expect(appels[0][1]).toBe(true);
+    expect(appels[0][2].yeux).toBe(1.5);
+  });
+  it('retenue dans le bilan postural : affichée une seule fois, sans étiquette « non retenue »', async () => {
+    const m = { ...M(), profilRetenu: true };
+    const { ctx, box } = monter({ patient: { bilanDataPosturo: { mannequin3d: m } } });
+    const appels = stub(ctx, '<div>CHAINE</div>');
+    await vm.runInContext('_osteoMajSilhouette()', ctx);
+    expect(box.innerHTML).toContain('PROFIL');
+    expect(box.innerHTML).not.toContain('non retenue');
+    expect(appels).toHaveLength(0);
+  });
+  it('mise à jour plus récente pendant le calcul : l’ancien résultat n’écrase pas le nouveau', async () => {
+    const p = { bilanDataPosturo: { mannequin3d: M({ bassin: 2 }) } };
+    const { ctx, box } = monter({
+      patient: p,
+      rendu: { imgs: { profilD: 'a' }, lignes: ['L'], meca: '', profil: '' },
+    });
+    let liberer;
+    const attente = new Promise((r) => (liberer = r));
+    let n = 0;
+    ctx._osteoChargerMannequin = async () => {
+      const moi = ++n;
+      if (moi === 1) await attente;
+      return { definirSeuils() {}, htmlProfilRapport: () => '<div>CHAINE' + moi + '</div>' };
+    };
+    const premier = vm.runInContext('_osteoMajSilhouette()', ctx);
+    await new Promise((r) => setTimeout(r, 0));
+    p.bilanDataPosturo.mannequin3d = M({ bassin: 4 });
+    await vm.runInContext('_osteoMajSilhouette()', ctx);
+    liberer();
+    await premier;
+    expect(box.innerHTML).toContain('CHAINE2');
+    expect(box.innerHTML).not.toContain('CHAINE1');
+  });
+  it('aucune chaîne calculable : rien d’ajouté', async () => {
+    const { ctx, box } = monter({
+      patient: { bilanDataPosturo: { mannequin3d: M() } },
+      rendu: { imgs: { profilD: 'a' }, lignes: [], meca: '', profil: '' },
+    });
+    stub(ctx, '');
+    await vm.runInContext('_osteoMajSilhouette()', ctx);
+    expect(box.innerHTML).not.toContain('non retenue');
+  });
+  it('module indisponible : la silhouette reste affichée', async () => {
+    const { ctx, box } = monter({
+      patient: { bilanDataPosturo: { mannequin3d: M() } },
+      rendu: { imgs: { profilD: 'a' }, lignes: ['L'], meca: '', profil: '' },
+    });
+    ctx._osteoChargerMannequin = async () => {
+      throw new Error('x');
+    };
+    await vm.runInContext('_osteoMajSilhouette()', ctx);
+    expect(box.innerHTML).toContain('RAPPORT[L||]');
+    expect(box.innerHTML).not.toContain('non retenue');
   });
 });
 
