@@ -12,7 +12,7 @@
 // ============================================================================
 
 const OSTEO_RAPPORT_CSS =
-  '*{margin:0;padding:0;box-sizing:border-box;}' +
+  '*{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
   'body{font-family:"Helvetica Neue",Arial,sans-serif;font-size:11px;color:#1f2937;background:#fff;}' +
   '.rp-page{width:210mm;max-width:100%;margin:0 auto;padding:0 0 12px;}' +
   '.header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;background:#0E7C86;color:#fff;}' +
