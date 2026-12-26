@@ -193,7 +193,7 @@ describe('Câblage O3a (onglet, chargement, service worker, eslint, version)', (
     expect(o[7]).toMatchObject({ n: 'Traitement' });
     expect(o[7].prevu).toBeUndefined();
     expect(o[8].prevu).toBeUndefined();
-    expect(o.length).toBe(9);
+    expect(o.length).toBe(10);
   });
   it('index.html charge bilan-osteo-o3.js juste après bilan-osteo-examen.js, une seule fois', () => {
     const html = lire('index.html');

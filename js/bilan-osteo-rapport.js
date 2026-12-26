@@ -480,6 +480,15 @@ function _orCat(code) {
   return c ? c[1] : code || '';
 }
 
+// Notes libres : imprimées seulement si la case « Inclure dans le rapport » est cochée.
+function _orSecNotes(d) {
+  if (d.os_notes_rapport !== true || !String(d.os_notes_libres || '').trim()) return '';
+  return (
+    '<div class="l" style="white-space:pre-wrap;">' +
+    _oEsc(String(d.os_notes_libres).trim()) +
+    '</div>'
+  );
+}
 function _orSecSynthese(d) {
   let h = '';
   if (_orNonVide(d.os_hyp_p_cat) || _orNonVide(d.os_hyp_p_txt)) {
@@ -596,6 +605,7 @@ function _osteoRapportHTML(d, p, prat, opts) {
     _orSection('Examen clinique', _orSecExamen(d)),
     _orSection('Synthèse clinique', _orSecSynthese(d)),
     _orSection('Traitement réalisé', _orSecTraitement(d)),
+    _orSection('Notes du praticien', _orSecNotes(d)),
   ].filter(Boolean);
   const age = p.ddn ? Math.floor((Date.now() - new Date(p.ddn)) / 31557600000) : '';
   const dateStr = opts.dateGeneration || new Date().toLocaleDateString('fr-FR');

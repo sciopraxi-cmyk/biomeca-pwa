@@ -211,6 +211,7 @@ const OSTEO_ONGLETS = [
   { n: 'Synthèse', lot: 'O3' },
   { n: 'Traitement', lot: 'O3' },
   { n: 'Programme', lot: 'O3c' },
+  { n: 'Notes libres', lot: 'O3f' },
 ];
 
 function _oEsc(s) {
@@ -628,6 +629,22 @@ function _osteoHtmlDrapeaux() {
   );
 }
 
+// Onglet final « Notes libres » (lot O3f) : texte libre du praticien, privé. Jamais publié sur le portail ;
+// imprimé dans le rapport seulement si la case est cochée.
+function _osteoHtmlNotes() {
+  return (
+    '<div class="osteo-bloc"><div class="osteo-titre">Notes libres</div>' +
+    _oNote(
+      'Écrivez ici ce que vous voulez retenir de cette consultation. Ces notes restent privées : elles ne sont jamais publiées sur le portail du patient.'
+    ) +
+    _oTxt('os_notes_libres', 'Notes du praticien', {
+      rows: 14,
+      ph: 'Texte libre, ou dictée avec le micro',
+    }) +
+    _oChk('os_notes_rapport', 'Inclure ces notes dans le rapport imprimé') +
+    '</div>'
+  );
+}
 function _osteoHtmlAVenir(o) {
   return (
     '<div class="osteo-bloc"><div class="osteo-titre">' +
@@ -655,6 +672,7 @@ function _osteoMonterPage() {
     _osteoHtmlSynthese(),
     _osteoHtmlTraitement(),
     _osteoHtmlProgramme(),
+    _osteoHtmlNotes(),
   ];
   document.getElementById('osteo-onglets').innerHTML = OSTEO_ONGLETS.map(
     (o, i) =>
@@ -960,6 +978,7 @@ function _osteoOuvrirPage() {
   setTimeout(() => {
     loadOsteoBilan();
     showOsteoSection(0);
+    if (typeof _injectOsteoMicButtons === 'function') _injectOsteoMicButtons();
   }, 50);
   if (typeof _updateBilanHeaders === 'function') setTimeout(_updateBilanHeaders, 60);
 }
