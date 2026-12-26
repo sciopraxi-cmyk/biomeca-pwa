@@ -5084,7 +5084,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v380';
+const APP_BUILD = 'v381';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -26955,7 +26955,8 @@ async function _exoAutoOuvrir(bilan) {
   const lignes = _exoAutoLignes(bilan);
   if (lignes.length !== 8 || lignes.some(function (l) { return l.sels.length < 3; })) { alert('Circuits Express introuvables dans ce bilan.'); return; }
   const catalogue = _exoBibCats(bilan);
-  const r = M.proposerExercices(_exoAutoContexte(bilan));
+  const ctxAuto = _exoAutoContexte(bilan);
+  const r = M.proposerExercices(ctxAuto);
   const etat = _exoAutoEtat(lignes);
   const resolues = [], absentes = [];
   r.propositions.forEach(function (p) { const x = M.resoudre(p, catalogue); if (x) resolues.push(x); else absentes.push(p); });
@@ -26963,6 +26964,8 @@ async function _exoAutoOuvrir(bilan) {
   resolues.forEach(function (p) { coches[p.cle] = true; });
   let pied = !!r.programmePied;
   let respi = true;
+  // ostéo (O3e) : les 8 lignes sont toujours complétées par le socle standard, décochable en une case
+  let complet = bilan === 'osteo' && typeof M.completer === 'function';
   const prefP = _exoAutoPref(bilan);
   // programmes de réathlétisation : cases du « Programme du patient » d'après les termes trouvés dans le bilan
   const patho = (M.detecterPathologies ? M.detecterPathologies(_exoAutoTextes(bilan)) : []).map(function (x) {
@@ -26989,6 +26992,7 @@ async function _exoAutoOuvrir(bilan) {
     const plan = M.planifier(actives, etat, catalogue, bilan, choix, dest, { respi: respi });
     const ou = {};
     plan.ecritures.forEach(function (e) { if (e.cle !== 'respiration') ou[e.cle] = e; });
+    const comp = complet ? M.completer(plan, etat, catalogue, { regions: ctxAuto.regions || [], respi: respi }) : { ecritures: [], restants: [] };
     r.notes.forEach(function (n) { box.appendChild(el('div', 'color:#b7740a;margin-bottom:6px;', 'ℹ️ ' + n)); });
     if (!resolues.length && !r.programmePied && !patho.length) box.appendChild(el('div', 'margin:8px 0;', 'Aucune règle ne propose d’exercice pour ce bilan.'));
     resolues.forEach(function (p) {
@@ -27052,6 +27056,26 @@ async function _exoAutoOuvrir(bilan) {
       l.appendChild(t);
       box.appendChild(l);
     });
+    if (bilan === 'osteo' && typeof M.completer === 'function') {
+      const lc = el('label', 'display:flex;gap:8px;align-items:flex-start;cursor:pointer;margin:8px 0;');
+      const cc = document.createElement('input'); cc.type = 'checkbox'; cc.checked = complet;
+      cc.onchange = function () { complet = cc.checked; rendre(); };
+      lc.appendChild(cc);
+      const tc = el('div', '');
+      tc.appendChild(el('div', 'font-weight:600;', 'Compléter Express 1 et Express 2 avec le socle standard (' + comp.ecritures.length + ' emplacement(s))'));
+      tc.appendChild(el('div', 'color:#555;font-size:12px;', 'Exercices de rééducation (posturale, articulaire, chaînes, terrain, pied), ceux de la région examinée en premier. Les emplacements déjà remplis ne sont jamais modifiés.'));
+      lc.appendChild(tc);
+      box.appendChild(lc);
+      if (complet && comp.ecritures.length) {
+        const det = el('details', 'margin:0 0 8px 24px;font-size:12px;color:#444;');
+        det.appendChild(el('summary', 'cursor:pointer;', 'Voir le détail du complément'));
+        comp.ecritures.slice().sort(function (a, b) { return a.ligne - b.ligne || a.slot - b.slot; }).forEach(function (e) {
+          det.appendChild(el('div', '', M.LIBELLE_LIGNE(e.ligne) + ', emplacement ' + (e.slot + 1) + ' : ' + e.sysLib + ' → ' + e.subLib));
+        });
+        lc.parentNode.insertBefore(det, lc.nextSibling);
+      }
+      if (complet && comp.restants.length) box.appendChild(el('div', 'margin:0 0 8px 24px;color:#b7740a;font-size:12px;', comp.restants.length + ' emplacement(s) resteront vides : la liste d’exercices de ce bilan n’en contient pas assez.'));
+    }
     const nResp = plan.ecritures.filter(function (e) { return e.cle === 'respiration'; }).length;
     const lr = el('label', 'display:flex;gap:8px;align-items:center;cursor:pointer;margin:8px 0;');
     const cr = document.createElement('input'); cr.type = 'checkbox'; cr.checked = respi;
@@ -27061,13 +27085,14 @@ async function _exoAutoOuvrir(bilan) {
     box.appendChild(lr);
     const bar = el('div', 'display:flex;gap:8px;justify-content:flex-end;margin-top:12px;');
     const bn = el('button', 'padding:8px 14px;border-radius:8px;border:1px solid #ccc;background:#fff;cursor:pointer;', 'Annuler'); bn.onclick = fermer;
-    const nb = plan.ecritures.filter(function (e) { return e.cle !== 'respiration' || respi; }).length + (pied && !piedDejaCoche ? 1 : 0) + patho.filter(function (x) { return x.coche && !x.deja; }).length;
+    const nb = plan.ecritures.filter(function (e) { return e.cle !== 'respiration' || respi; }).length + (pied && !piedDejaCoche ? 1 : 0) + patho.filter(function (x) { return x.coche && !x.deja; }).length + comp.ecritures.length;
     const bo = el('button', 'padding:8px 14px;border-radius:8px;border:none;background:#2a7a4e;color:#fff;font-weight:700;cursor:pointer;', 'Appliquer (' + nb + ')');
     bo.disabled = nb === 0;
     bo.onclick = function () {
       const plan2 = M.planifier(resolues.filter(function (p) { return coches[p.cle]; }), _exoAutoEtat(lignes), catalogue, bilan, choix, dest, { respi: respi });
       let n = 0;
-      plan2.ecritures.forEach(function (e) {
+      const comp2 = complet ? M.completer(plan2, _exoAutoEtat(lignes), catalogue, { regions: ctxAuto.regions || [], respi: respi }) : { ecritures: [] };
+      plan2.ecritures.concat(comp2.ecritures).forEach(function (e) {
         if (e.cle === 'respiration' && !respi) return;
         if (e.sub && !e.subLib) { const p = resolues.find(function (x) { return x.cle === e.cle; }); const c = p && p.candidats.find(function (x) { return x.value === e.sub; }); if (c) e.subLib = c.label; }
         if (_exoAutoEcrire(lignes, e)) n++;

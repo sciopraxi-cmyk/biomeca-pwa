@@ -544,8 +544,18 @@ function _osteoAutoContexte(d, patient) {
     regAtm.tests.forEach((t) => {
       if (d['os_ex_atm_' + t.id + '_res'] === 'plus') atm.push('test ATM positif : ' + t.fr);
     });
+  // régions examinées (test positif) ou traitées (case cochée dans une séance) : elles orientent le complément
+  const regions = [];
+  OSTEO_REGIONS.forEach((r) => {
+    const positif = r.tests.some((t) => d['os_ex_' + r.id + '_' + t.id + '_res'] === 'plus');
+    const traitee = Object.keys(d).some(
+      (k) => new RegExp('^os_tr_\\d+_reg_' + r.id + '$').test(k) && d[k] === true
+    );
+    if (positif || traitee) regions.push(r.id);
+  });
   return {
     bilan: 'osteo',
+    regions: regions,
     valeurs: (post.mannequin3d && post.mannequin3d.valeurs) || null,
     analyseVues: post._postureAnalysis || null,
     neuro: {},
