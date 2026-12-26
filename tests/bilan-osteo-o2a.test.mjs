@@ -262,7 +262,9 @@ describe('Gabarit : HTML des onglets 4 et 5', () => {
   });
   it('aucun champ en double (hors pastilles d’un même groupe)', () => {
     const tous = [...champs(ex), ...champs(ob)];
-    const hors = tous.filter((c) => !/_(res|cote|act|pas|rep_flex|rep_ext|dysk|romberg)$/.test(c));
+    const hors = tous.filter(
+      (c) => !/_(res|cote|act|pas|rep_flex|rep_ext|dysk|romberg|morpho_mode)$/.test(c)
+    );
     expect(new Set(hors).size).toBe(hors.length);
   });
   it('tous les champs portent le préfixe os_ (même blob que O1)', () => {

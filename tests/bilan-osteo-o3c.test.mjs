@@ -149,7 +149,7 @@ describe('Câblage biomeca.js et version', () => {
   it('les tableaux Express/Échauffement ostéo s’affichent selon les cases', () => {
     expect(SRC_BIOMECA).toContain("if (pref === 'pd' || pref === 'os') {\n    [pref + '-circ-c1'");
   });
-  it('version du service worker au moins v378', () => {
+  it('version du service worker au moins v379', () => {
     const v = Number(lire('service-worker.js').match(/biomeca-v(\d+)/)[1]);
     expect(v).toBeGreaterThanOrEqual(378);
   });

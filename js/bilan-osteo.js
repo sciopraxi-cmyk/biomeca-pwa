@@ -1,4 +1,4 @@
-/* global _osteoHtmlObservation, _osteoHtmlExamen, _osteoHtmlMesures, _osteoHtmlSynthese, _osteoHtmlTraitement, _osteoHtmlProgramme, _osteoLireProgramme, _osteoEcrireProgramme, _osteoMajExamen, _osteoMajMesures, _osteoMajSynthese, _osteoMajTraitement, _osteoInfobulle, OSTEO_DESCRIPTIONS -- js/bilan-osteo-examen.js / js/bilan-osteo-o3.js (chargés après ce fichier) */
+/* global _osteoHtmlObservation, _osteoHtmlExamen, _osteoHtmlMesures, _osteoHtmlSynthese, _osteoHtmlTraitement, _osteoHtmlProgramme, _osteoLireProgramme, _osteoEcrireProgramme, _osteoMajExamen, _osteoMajSilhouette, _osteoMajMesures, _osteoMajSynthese, _osteoMajTraitement, _osteoInfobulle, OSTEO_DESCRIPTIONS -- js/bilan-osteo-examen.js / js/bilan-osteo-o3.js (chargés après ce fichier) */
 /* global currentPatient, patients, savePatients, selectPatient, nav, renderPatientList, showAccessRestrictedModal, _etatSauvegarde, _updateBilanHeaders, _todayISO, _progMonter */
 /* global _intentionalReduction:writable */
 /* exported _intentionalReduction, _osteoLireDOM, creerBilanOsteo, ouvrirBilanOsteo, abandonnerBilanOsteo, finalizeBilanOsteo, supprimerBilanOsteo, saveOsteoBilan, showOsteoSection, syncOpenedBilanOsteoToHistory */
@@ -882,6 +882,7 @@ function showOsteoSection(idx) {
     if (i === cible && typeof t.scrollIntoView === 'function')
       t.scrollIntoView({ block: 'nearest', inline: 'center' });
   });
+  if (typeof _osteoMajSilhouette === 'function') _osteoMajSilhouette();
 }
 
 /* ---------- 4. Cycle de vie du bilan ---------- */
