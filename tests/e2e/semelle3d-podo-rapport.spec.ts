@@ -240,7 +240,7 @@ test('rapport podopédiatrie : plan 3D à 2 pieds côte à côte (gauche à gauc
   expect((r.texte.match(/Recouvrement : aucun/g) || []).length).toBe(2);
 
   // aperçu réel : capture
-  await page.evaluate(() => eval('showPodopediatrieSection')(11));
+  await page.evaluate(() => eval('showPodopediatrieSection')(12));
   const apercu = page.frameLocator('#podopediatrie-rapport-body iframe');
   await expect(apercu.locator('body')).toContainText('Pied gauche', { timeout: 60_000 });
   await apercu.locator('img[alt="Plan de semelles 3D, pied gauche"]').scrollIntoViewIfNeeded();
@@ -313,7 +313,7 @@ test('rapport podopédiatrie : plan 3D à 1 pied (image, base, éléments, recou
   expect(r.texte).not.toContain('non chargée');
 
   // aperçu réel (onglet Rapport, iframe isolée) : même contenu, capture
-  await page.evaluate(() => eval('showPodopediatrieSection')(11));
+  await page.evaluate(() => eval('showPodopediatrieSection')(12));
   const apercu = page.frameLocator('#podopediatrie-rapport-body iframe');
   await expect(apercu.locator('body')).toContainText('Plan de semelles 3D', { timeout: 60_000 });
   await expect(apercu.locator('body')).toContainText('Base thermoformée');

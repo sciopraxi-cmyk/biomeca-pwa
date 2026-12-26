@@ -1630,7 +1630,7 @@
     </div>
 
     <!-- #206-suite — Onglet Rapport dédié (sortie, pas de saisie). Miroir de
-         l'onglet Rapport podopédiatrie (pdpsec-11) : aperçu régénéré à chaque
+         l'onglet Rapport podopédiatrie (pdpsec-12) : aperçu régénéré à chaque
          activation + boutons imprimer/mail. Aucun .pedicurie-field ici — le
          balayage savePedicurieBilan ne polluera pas bilanDataPedicurie. -->
     <div class="sport-section pedicurie-section" id="pdsec-11">
@@ -1684,9 +1684,10 @@
       <button class="btn podopediatrie-tab" data-periodes="II III IV" onclick="showPodopediatrieSection(6)" id="pdptab-6" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--podo-encre);border:1px solid var(--podo-encre);border-radius:6px;cursor:pointer;">🛌 Décharge</button>
       <button class="btn podopediatrie-tab" data-periodes="II III IV" onclick="showPodopediatrieSection(7)" id="pdptab-7" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--podo-encre);border:1px solid var(--podo-encre);border-radius:6px;cursor:pointer;">👟 Chaussure</button>
       <button class="btn podopediatrie-tab" data-periodes="II III IV" onclick="showPodopediatrieSection(8)" id="pdptab-8" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--podo-encre);border:1px solid var(--podo-encre);border-radius:6px;cursor:pointer;">💊 Traitement</button>
-      <button class="btn podopediatrie-tab" data-periodes="II III IV" onclick="showPodopediatrieSection(9)" id="pdptab-9" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--podo-encre);border:1px solid var(--podo-encre);border-radius:6px;cursor:pointer;">📊 Synthèse</button>
-      <button class="btn podopediatrie-tab" data-periodes="II III IV" onclick="showPodopediatrieSection(10)" id="pdptab-10" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--podo-encre);border:1px solid var(--podo-encre);border-radius:6px;cursor:pointer;">📄 Conclusion</button>
-      <button class="btn podopediatrie-tab" data-periodes="II III IV" onclick="showPodopediatrieSection(11)" id="pdptab-11" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--podo-encre);border:1px solid var(--podo-encre);border-radius:6px;cursor:pointer;">📄 Rapport</button>
+      <button class="btn podopediatrie-tab" data-periodes="II III IV" onclick="showPodopediatrieSection(9)" id="pdptab-9" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--podo-encre);border:1px solid var(--podo-encre);border-radius:6px;cursor:pointer;">📝 Notes libres</button>
+      <button class="btn podopediatrie-tab" data-periodes="II III IV" onclick="showPodopediatrieSection(10)" id="pdptab-10" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--podo-encre);border:1px solid var(--podo-encre);border-radius:6px;cursor:pointer;">📊 Synthèse</button>
+      <button class="btn podopediatrie-tab" data-periodes="II III IV" onclick="showPodopediatrieSection(11)" id="pdptab-11" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--podo-encre);border:1px solid var(--podo-encre);border-radius:6px;cursor:pointer;">📄 Conclusion</button>
+      <button class="btn podopediatrie-tab" data-periodes="II III IV" onclick="showPodopediatrieSection(12)" id="pdptab-12" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--podo-encre);border:1px solid var(--podo-encre);border-radius:6px;cursor:pointer;">📄 Rapport</button>
     </div>
 
     <!-- Sections (vides en Phase 0). Chaque section porte les mêmes data-periodes
@@ -3236,7 +3237,20 @@
         </div>
       </div>
     </div>
+    <!-- Notes libres : dernier onglet de saisie avant Synthèse. Imprimées dans le rapport seulement si la case est cochée ; jamais publiées sur le portail. -->
     <div class="sport-section podopediatrie-section" id="pdpsec-9" data-periodes="II III IV" style="display:none;">
+      <div class="card">
+        <div style="padding:16px;">
+          <div class="podo-block-title">📝 Notes du praticien</div>
+          <div style="font-size:11px;color:var(--mut);margin-bottom:6px;">Ces notes restent privées : elles ne sont jamais publiées sur le portail du patient.</div>
+          <textarea class="inp podopediatrie-field" rows="14" data-field="podo_notes_libres" placeholder="Texte libre, ou dictée avec le micro" style="width:100%;"></textarea>
+          <label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;cursor:pointer;">
+            <input type="checkbox" class="podopediatrie-field" data-field="podo_notes_rapport" id="podo-notes-rapport"/> Inclure ces notes dans le rapport imprimé
+          </label>
+        </div>
+      </div>
+    </div>
+    <div class="sport-section podopediatrie-section" id="pdpsec-10" data-periodes="II III IV" style="display:none;">
       <div class="card">
         <div style="padding:16px;">
           <div class="podo-block-title">📊 Synthèse</div>
@@ -3251,7 +3265,7 @@
         </div>
       </div>
     </div>
-    <div class="sport-section podopediatrie-section" id="pdpsec-10" data-periodes="II III IV" style="display:none;">
+    <div class="sport-section podopediatrie-section" id="pdpsec-11" data-periodes="II III IV" style="display:none;">
       <div class="card">
         <div style="padding:16px;">
           <div class="podo-block-title">📄 Conclusion</div>
@@ -3362,7 +3376,7 @@
          qu'un simple bouton. Aucun .podopediatrie-field ici — la fonction
          savePodopediatrieBilan ne polluera donc pas bilanDataPodopediatrie
          avec des champs du rapport. -->
-    <div class="sport-section podopediatrie-section" id="pdpsec-11" data-periodes="II III IV" style="display:none;">
+    <div class="sport-section podopediatrie-section" id="pdpsec-12" data-periodes="II III IV" style="display:none;">
       <div class="card">
         <div style="padding:12px 16px;border-bottom:1px solid rgba(225,29,72,0.15);display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <button onclick="envoyerRapportMail()" class="btn" style="background:#9f1239;color:#fff;font-size:12px;padding:7px 14px;border:none;border-radius:6px;cursor:pointer;font-weight:600;">✉️ Envoyer par mail</button>
