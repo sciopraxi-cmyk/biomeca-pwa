@@ -1221,7 +1221,7 @@ et podopédiatrie (PR #363). Le scan n'est **jamais conservé** : le bilan enreg
 - **Onglets livrés** : 4 Observation (signes vitaux, attitude/marche, lever de chaise, équilibre unipodal, résumé des autres bilans en
   lecture seule), 5 Examen (14 régions, mobilité active ET passive par mouvement avec fin de course, palpation segmentaire [C],
   clusters de tests), 6 Mesures (NPRS + PSFS en lecture seule, voir ci-dessous), bouton « i » d'infobulle sur chaque test.
-  Onglets 7 à 9 : « pas encore disponible » (O3).
+  Onglets 7 à 9 : livrés ensuite par O3a, O3b, O3c (section suivante).
 - **14 régions** (O2a : cervical, lombaire, bassin/sacro-iliaque, épaule ; O2b : hanche, genou, cheville, pied, coude, poignet/main,
   thorax et côtes, ATM, neurologie, neurodynamique) : **150 tests, 35 pathologies** (`OSTEO_REGIONS`, `OSTEO_PATHOLOGIES`,
   `OSTEO_SESP` → Se/Sp/source/qualité par test).
@@ -1253,6 +1253,46 @@ et podopédiatrie (PR #363). Le scan n'est **jamais conservé** : le bilan enreg
 - **Pas fait** : O3 (synthèse, traitement, programme `os`), O4 (rapport, courrier, portail, comparaison), O5 (pédiatrie),
   O6 (dictée IA après HDS), schéma corporel. **À régler avant la production** : accord Keele (STarT Back) sinon vider
   `OSTEO_SBT_TEXTES` ; licences NDI/ODI/QuickDASH/FABQ/CSI/Örebro avant de les embarquer.
+
+## Bilan ostéopathique, lots O3a, O3b, O3c, O3d — acquis (PR #389, #390, #391, #392)
+
+- **Onglets livrés** : 7 Synthèse (O3a), 8 Traitement (O3b), 9 Programme (O3c) ; O3d ajoute la proposition automatique des exercices.
+  Les 9 onglets sont actifs (`prevu` retiré de `OSTEO_ONGLETS`). Code : `js/bilan-osteo-o3.js` (O3a, O3b, O3c, O3d), câblage dans
+  `js/bilan-osteo.js` (`contenus[]`, `_osteoMajAffichages`).
+- **O3a Synthèse** : hypothèse principale + différentielles (`OSTEO_SYNTHESE_CATEGORIES`, 14 catégories), dysfonctions somatiques
+  (CIM-10 M99, `OSTEO_SYNTHESE_DYSF_TYPES`), sévérité-irritabilité-nature (Maitland, dose suggérée par `_osteoDoseSuggest`), pronostic,
+  décision, reprise en lecture seule des drapeaux jaunes (`OSTEO_DRAPEAUX_JAUNES`, ids à garder synchronisés avec l'onglet 3).
+- **O3b Traitement** : séances répétables (champ caché `os_tr_nb`, max `OSTEO_TR_MAX` = 10 ; le bouton d'ajout émet un événement `input`
+  pour déclencher la sauvegarde auto ; une séance renseignée au-delà du compteur reste visible), techniques
+  (`OSTEO_TR_TECHNIQUES`), contre-indications (`OSTEO_TR_CONTRE_INDICATIONS`), garde-fous HVLA (consentement, avis médical si HVLA
+  cervicale), réévaluation, effets indésirables.
+- **O3c Programme** : le bloc « Programme du patient » de `biomeca.js` (`_progHTML/_progLire/_progEcrire/_progMaj/_progMonter`,
+  `_podoCircuitsHTML(pref, bilan)/_podoCircuitsLire(pref)/_podoCircuitsEcrire(c, pref)`) est généralisé au préfixe **`os`** (ids
+  `os-prog-*`, `os-circ-*`, `os-c1-ex1-libre`, `name="os-jours-*"`). Sans la liste « réathlétisation sport » pour `os`. Début par défaut =
+  lendemain de `os_date_consult` (`_progDateBilan`). Données hors `.osteo-field` : `programmes`, `joursCircuits`, `circuitsOs` dans
+  `bilanDataOsteo`, lues par `_osteoLireProgramme(d)` (dans `saveOsteoBilan`) et restaurées par `_osteoEcrireProgramme(d)` (dans
+  `loadOsteoBilan`, qui rappelle `_progMaj('os')` en dernier). Garde : sans bloc monté (`#os-programmes-wrap`), ni lecture ni écriture.
+- **Bibliothèque d'exercices** : 9 catégories étiquetées `osteo` dans `FICHES_SYSTEMES` (visuel, vestibulaire, pied, mandibulaire,
+  terrain, chaînes, posturale, articulaire, respiration posture). `_exoBibCats('osteo')` retombe sur cette liste tant que la base
+  Supabase n'étiquette aucune catégorie `osteo` (sinon liste vide en production). Pas de script SQL passé : la base n'est pas touchée.
+- **O3d Proposition automatique** : bouton « ✨ Proposer les exercices des circuits » (même mécanisme que sport/posturo/podo, aperçu avant
+  « Appliquer »). `_osteoAutoContexte(d, patient)` (fonction pure) construit le contexte du moteur `js/mannequin3d/exercices-auto.js`
+  (ajout seulement : champ `equilibre`, motif vestibulaire). Règles validées par Joël : unipodal < 30 s ou écart D/G > 5 s
+  (`OSTEO_UNIPODAL_MAX_S`, `OSTEO_UNIPODAL_ECART_S`) → rééducation du pied + posturale ; Romberg latéralisé ou hypothèse « vertige
+  cervical » / « céphalée cervicogène » (principale ou différentielle) → vestibulaire (utricules) ; Romberg antériorisé → visuel ; test
+  ATM positif → mandibulaire ; pied et chaînes lus dans le bilan postural du patient (`bilanDataPosturo`) ; respiration toujours.
+  Nouveaux champs d'Observation : `os_obs_unipodal_d_yf`, `os_obs_unipodal_g_yf`, `os_obs_romberg` (normal/anterieur/lateralise),
+  `os_obs_romberg_cote`. Pas de règle réflexes, nerfs crâniens, terrain (absents du bilan ostéo).
+- **Pièges** : bump de version = `service-worker.js` + `APP_BUILD` + `BUILD` (mannequin3d/parametres.js) + tous les `?v=vNNN`
+  (grep `vNNN` dans js/ et tests/ avant la suite) ; `_exoAutoPref(bilan)` remplace les ternaires sp/pd/po (ne pas les réintroduire) ;
+  le test « aucun champ en double » de o2a exclut les suffixes `_romberg` ; `prettier --write` sur les fichiers touchés avant de pousser
+  (CI : `prettier --check` sur `js/bilan-osteo*.js` et tests).
+- **Vérifié** : suites complètes 2663 puis 2701+ tests verts, CI verte, parcours navigateur sans connexion (bloc `os`, aller-retour
+  lecture/écriture, bouton Proposer + Appliquer : 11 ajouts). Sabotages : `/root/projets/VERTICY/sabotages/osteo-o3a|o3b|o3c|o3d/lancer.py`
+  (22/23 pour O3c, 26/26 pour O3d). E2E Playwright non rejoué (Supabase ne répond pas au login). Rendu visuel de l'onglet 9 non contrôlé
+  par capture : à valider à l'écran par Joël.
+- **Pas fait** : silhouette 3D du mannequin morphostatique (onglet 4, lecture seule), publication du programme au portail (O4), rapport
+  ostéo (reprendra unipodal/Romberg), O5 (pédiatrie), O6 (dictée IA après HDS).
 
 ## Fin de tâche : mise à jour de la documentation
 
