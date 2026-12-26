@@ -862,8 +862,9 @@
       <button class="btn pedicurie-tab" onclick="showPedicurieSection(5)" id="pdtab-5" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--pedicurie-encre);border:1px solid var(--pedicurie-encre);border-radius:6px;cursor:pointer;">📊 Gradation</button>
       <button class="btn pedicurie-tab" onclick="showPedicurieSection(6)" id="pdtab-6" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--pedicurie-encre);border:1px solid var(--pedicurie-encre);border-radius:6px;cursor:pointer;">🦴 Morpho/Chaussage</button>
       <button class="btn pedicurie-tab" onclick="showPedicurieSection(7)" id="pdtab-7" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--pedicurie-encre);border:1px solid var(--pedicurie-encre);border-radius:6px;cursor:pointer;">💊 Soins</button>
-      <button class="btn pedicurie-tab" onclick="showPedicurieSection(8)" id="pdtab-8" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--pedicurie-encre);border:1px solid var(--pedicurie-encre);border-radius:6px;cursor:pointer;">📄 Synthèse</button>
-      <button class="btn pedicurie-tab" onclick="showPedicurieSection(9)" id="pdtab-9" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--pedicurie-encre);border:1px solid var(--pedicurie-encre);border-radius:6px;cursor:pointer;">📄 Rapport</button>
+      <button class="btn pedicurie-tab" onclick="showPedicurieSection(8)" id="pdtab-8" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--pedicurie-encre);border:1px solid var(--pedicurie-encre);border-radius:6px;cursor:pointer;">📝 Notes libres</button>
+      <button class="btn pedicurie-tab" onclick="showPedicurieSection(9)" id="pdtab-9" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--pedicurie-encre);border:1px solid var(--pedicurie-encre);border-radius:6px;cursor:pointer;">📄 Synthèse</button>
+      <button class="btn pedicurie-tab" onclick="showPedicurieSection(10)" id="pdtab-10" style="font-size:11px;padding:5px 12px;background:transparent;color:var(--pedicurie-encre);border:1px solid var(--pedicurie-encre);border-radius:6px;cursor:pointer;">📄 Rapport</button>
     </div>
 
     <!-- Section 1 — Anamnèse -->
@@ -1606,8 +1607,20 @@
       </div>
     </div>
 
-    <!-- Section Synthèse — Compte-rendu généré (#121 Phase 5a) -->
+    <!-- Notes libres : dernier onglet de saisie. Imprimées dans le rapport seulement si la case est cochée ; jamais publiées sur le portail. -->
     <div class="sport-section pedicurie-section" id="pdsec-9">
+      <div class="card sport-card-orange">
+        <div class="sport-block-title c-orange">📝 Notes du praticien</div>
+        <div style="font-size:11px;color:#666;margin-bottom:6px;">Ces notes restent privées : elles ne sont jamais publiées sur le portail du patient.</div>
+        <textarea class="inp pedicurie-field" rows="14" data-field="ped_notes_libres" placeholder="Texte libre, ou dictée avec le micro"></textarea>
+        <label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;cursor:pointer;">
+          <input type="checkbox" class="pedicurie-field" data-field="ped_notes_rapport" id="ped-notes-rapport"/> Inclure ces notes dans le rapport imprimé
+        </label>
+      </div>
+    </div>
+
+    <!-- Section Synthèse — Compte-rendu généré (#121 Phase 5a) -->
+    <div class="sport-section pedicurie-section" id="pdsec-10">
       <div class="card sport-card-orange">
         <div class="sport-block-title c-orange">📄 Synthèse</div>
         <div style="font-size:11px;color:#666;margin-bottom:10px;font-style:italic;">Compte-rendu généré à partir des champs renseignés. Seuls les éléments saisis sont repris.</div>
@@ -1620,7 +1633,7 @@
          l'onglet Rapport podopédiatrie (pdpsec-11) : aperçu régénéré à chaque
          activation + boutons imprimer/mail. Aucun .pedicurie-field ici — le
          balayage savePedicurieBilan ne polluera pas bilanDataPedicurie. -->
-    <div class="sport-section pedicurie-section" id="pdsec-10">
+    <div class="sport-section pedicurie-section" id="pdsec-11">
       <div class="card">
         <div style="padding:12px 16px;border-bottom:1px solid rgba(217,119,6,0.18);display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <button onclick="envoyerRapportMail()" class="btn" style="background:var(--pedicurie-encre);color:#fff;font-size:12px;padding:7px 14px;border:none;border-radius:6px;cursor:pointer;font-weight:600;">✉️ Envoyer par mail</button>

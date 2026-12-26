@@ -138,11 +138,11 @@ const SCENARIOS = [
   },
   {
     n: 'R8',
-    titre: 'Pédicurie — onglet Rapport (showPedicurieSection(9))',
+    titre: 'Pédicurie — onglet Rapport (showPedicurieSection(10))',
     page: 'pg-pedicurie',
     reelles: ['showPedicurieSection'],
-    selecteurs: { '#pg-pedicurie .pedicurie-section': sections(10) },
-    jouer: (f) => f.showPedicurieSection(9),
+    selecteurs: { '#pg-pedicurie .pedicurie-section': sections(11) },
+    jouer: (f) => f.showPedicurieSection(10),
     temoin: '_renderRapportPreviewIframe',
   },
   {

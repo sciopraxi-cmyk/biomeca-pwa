@@ -147,7 +147,7 @@ describe('#268 L3 — couleurs d’identité arbitrées', () => {
   it('I-ped. Pédicurie : titre et onglets en encre, boutons pleins sur --pedicurie-btn', () => {
     expect(style(tous(ped).find((n) => n.tag === 'h2')).color).toBe('var(--pedicurie-encre)');
     const onglets = tous(ped).filter((n) => aCl(n, 'pedicurie-tab'));
-    expect(onglets).toHaveLength(10);
+    expect(onglets).toHaveLength(11);
     for (const o of onglets) {
       const s = style(o);
       if (o.attrs.id === 'pdtab-0') expect(s.background).toBe('var(--pedicurie-btn)');
@@ -193,7 +193,7 @@ describe('#268 L3 — couleurs d’identité arbitrées', () => {
     );
     expect(regle('.sport-block-title.c-orange').color).toBe('#b7740a');
     const titres = PED.r.mesures.filter((m) => aCl(m.noeud, 'c-orange'));
-    expect(titres).toHaveLength(9);
+    expect(titres).toHaveLength(10);
     for (const m of titres) expect(m.couleur).toBe('#9a4a06');
   });
 

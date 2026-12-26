@@ -5084,7 +5084,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v385';
+const APP_BUILD = 'v386';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -24314,11 +24314,11 @@ function showPedicurieSection(idx) {
   // refléter immédiatement les saisies des autres sections (no-op si le
   // conteneur #pedicurie-synthese-result n'existe pas).
   if (typeof genererSynthesePedicurie === 'function') genererSynthesePedicurie();
-  // #206-suite — Onglet Rapport (idx 9, pdsec-10) : aperçu régénéré à chaque
+  // #206-suite — Onglet Rapport (idx 10, pdsec-11) : aperçu régénéré à chaque
   // activation, miroir du hook podopédiatrie (target === 11). La synthèse
   // vient d'être régénérée ci-dessus → buildPedicurieRapportHTML (sync) lit
   // un état à jour, photos galeries incluses via _pedInjectGalleryBlocks.
-  if (idx === 9) {
+  if (idx === 10) {
     const bodyEl = document.getElementById('pedicurie-rapport-body');
     if (bodyEl && typeof buildPedicurieRapportHTML === 'function') {
       try {
@@ -24529,6 +24529,24 @@ function _pedInjectGalleryBlocks(synthHtml, d) {
 // autonome avec header sciopraxi (logo + cartouche praticien), bandeau titre
 // ambre, carte patient (initiales + chips + métriques), corps = synthèse
 // générée, footer marque. Réutilisé par printRapportPedicurie via iframe.
+// Bloc « Notes du praticien » du rapport pédicurie : '' si la case n'est pas cochée ou si le texte est vide.
+// Marqueur data-notes-praticien : retiré par _portailRetirerNotes, jamais publié au portail.
+function _pedSectionNotesHTML(d) {
+  d = d || {};
+  const t = String(d.ped_notes_libres || '').trim();
+  if (d.ped_notes_rapport !== true || !t) return '';
+  return '<div class="rp-section" data-notes-praticien="bloc" style="break-inside:avoid;page-break-inside:avoid;margin-top:14px;">'
+    + '<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#b7740a;border-bottom:1px solid rgba(217,119,6,0.25);padding-bottom:3px;margin-bottom:6px;">Notes du praticien</div>'
+    + '<div style="font-size:11px;white-space:pre-wrap;">' + _pedEscapeHtml(t) + '</div></div>';
+}
+// État courant des notes : le DOM fait foi quand l'onglet existe (comme la synthèse), sinon le bilan enregistré.
+function _pedLireNotes() {
+  const t = document.querySelector('#pg-pedicurie [data-field="ped_notes_libres"]');
+  const c = document.querySelector('#pg-pedicurie [data-field="ped_notes_rapport"]');
+  if (t && c) return { ped_notes_libres: t.value, ped_notes_rapport: c.checked };
+  const d = (currentPatient && currentPatient.bilanDataPedicurie) || {};
+  return { ped_notes_libres: d.ped_notes_libres, ped_notes_rapport: d.ped_notes_rapport };
+}
 function buildPedicurieRapportHTML(){
   var p = (typeof currentPatient !== 'undefined' && currentPatient) ? currentPatient : {};
   var prat = (typeof praticiens !== 'undefined' && praticiens)
@@ -24595,7 +24613,7 @@ function buildPedicurieRapportHTML(){
     + '<div class="header"><span style="display:inline-flex;flex-direction:column;align-items:center;background:#fff;border-radius:8px;padding:10px 16px;gap:6px;"><img class="logo" src="' + logo + '" alt="Verticy" style="height:48px;display:block;"/><img src="' + wordmark + '" alt="Verticy" style="height:14px;display:block;"/>' + (typeof _byScioHtml === 'function' ? _byScioHtml(16) : '') + '</span>' + _pratLogoBlockHTML(prat) + pratInfo + '</div>'
     + '<div class="titre-rapport"><h1>Bilan de Pédicurie</h1><div class="sub">Généré le ' + dateStr + '</div></div>'
     + '<div class="patient-card"><div class="patient-avatar">' + initiales + '</div><div style="flex:1;"><div class="patient-name">' + _pedEscapeHtml(((p.prenom || '') + ' ' + (p.nom || '')).trim() || '—') + '</div><div class="patient-details">' + (details || '') + '</div><div class="patient-right">' + chips + '</div></div><div class="patient-metrics">' + metrics + '</div></div>'
-    + '<div class="rp-body">' + synth + '</div>'
+    + '<div class="rp-body">' + synth + _pedSectionNotesHTML(_pedLireNotes()) + '</div>'
     + '<div class="footer"><div class="footer-brand">Verticy</div><div class="footer-info">Bilan de Pédicurie · ' + dateStr + '</div></div>'
     + '</div></body></html>';
 }
