@@ -1,9 +1,9 @@
 // Chantier B — exercices proposés automatiquement dans les circuits Express (fonctions pures, sans DOM).
 // Règles dictées par le praticien le 30/10/2026 (voir documents/Chantier_B_regles_de_Joel_2026-10-30.md) :
 // rien n'est inventé hors de ces règles ; la sélection est PROPOSÉE (aperçu), jamais appliquée d'office.
-import { PAR_ID } from './parametres.js?v=v380';
-import { evaluerProfil, niveauDe } from './chaines.js?v=v380';
-import { calculerReprise } from './reprise-4vues.js?v=v380';
+import { PAR_ID } from './parametres.js?v=v381';
+import { evaluerProfil, niveauDe } from './chaines.js?v=v381';
+import { calculerReprise } from './reprise-4vues.js?v=v381';
 
 // ── Réflexes archaïques du bilan neuro-fonctionnel (id sans préfixe) → mot qui identifie la fiche du même nom
 export const REFLEXES = {
@@ -574,6 +574,88 @@ export function planifier(resolues, etat, catalogue, bilan, choix = {}, dest = {
   for (let i = 0; i < 8; i++)
     for (let s = 0; s < 3; s++) if (!occ[i][s]) libres.push({ ligne: i, slot: s });
   return { ecritures, dejaPresentes, nonPlacees, libres };
+}
+
+// ── Complément « socle standard » (bilan ostéopathique, lot O3e) ─────────────────────────────────────────────
+// Après les propositions tirées du bilan, remplit TOUS les emplacements encore libres des 8 lignes (Express 1 et
+// Express 2) avec des exercices des catégories de rééducation. Les catégories de la région examinée passent d'abord ;
+// ensuite l'ordre standard. Un exercice déjà présent dans les circuits n'est pas repris, deux exercices de la même
+// catégorie ne se retrouvent pas dans une même ligne tant qu'il reste du choix. Les exercices de pied d'enfant
+// (liste de secours) sont exclus. Rien d'existant n'est écrasé.
+export const COMPLEMENT_ORDRE = [
+  'reeduc-posturale',
+  'reeduc-articulaire',
+  'reeduc-chaines',
+  'reeduc-terrain',
+  'reeduc-pied',
+];
+export const COMPLEMENT_REGION = {
+  cerv: ['reeduc-posturale', 'reeduc-chaines'],
+  thor: ['reeduc-posturale', 'reeduc-articulaire'],
+  lomb: ['reeduc-articulaire', 'reeduc-chaines'],
+  bass: ['reeduc-articulaire', 'reeduc-terrain'],
+  hanc: ['reeduc-articulaire', 'reeduc-chaines'],
+  gen: ['reeduc-articulaire', 'reeduc-terrain'],
+  chev: ['reeduc-pied', 'reeduc-articulaire'],
+  pied: ['reeduc-pied', 'reeduc-terrain'],
+  epau: ['reeduc-articulaire', 'reeduc-posturale'],
+  coud: ['reeduc-articulaire'],
+  main: ['reeduc-articulaire'],
+  atm: ['reeduc-posturale'],
+};
+const estPiedEnfant = (sub) => /^pied-enfant\|/.test(String(sub && sub.value));
+
+/**
+ * @param {{ecritures:object[], libres:{ligne:number,slot:number}[]}} plan  résultat de planifier()
+ * @param {Array<Array<{sys:string,sub:string}|null>>} etat  état des circuits AVANT le plan
+ * @param {object[]} catalogue  [{ value, label, subs: [{ value, label }] }]
+ * @param {{regions?: string[], respi?: boolean}} options  regions : régions examinées (ordre de priorité)
+ * @returns {{ ecritures: object[], restants: {ligne:number,slot:number}[] }}
+ */
+export function completer(plan, etat, catalogue, options = {}) {
+  const occ = etat.map((l) => l.map((x) => (x && x.sys ? { sys: x.sys, sub: x.sub || '' } : null)));
+  for (const e of plan.ecritures) occ[e.ligne][e.slot] = { sys: e.sys, sub: e.sub || '' };
+  const prio = [];
+  for (const r of options.regions || [])
+    for (const c of COMPLEMENT_REGION[r] || []) if (!prio.includes(c)) prio.push(c);
+  const ordre = [...prio, ...COMPLEMENT_ORDRE.filter((c) => !prio.includes(c))];
+  const cats = ordre
+    .map((code) => (catalogue || []).find((x) => x.value === code))
+    .filter(Boolean)
+    .map((c) => ({ cat: c, subs: (c.subs || []).filter((x) => !estPiedEnfant(x)) }))
+    .filter((c) => c.subs.length);
+  // file d'exercices : un exercice de chaque catégorie à tour de rôle (variété), régions examinées en tête
+  const file = [];
+  const maxSubs = Math.max(0, ...cats.map((c) => c.subs.length));
+  for (let k = 0; k < maxSubs; k++)
+    for (const c of cats)
+      if (c.subs[k])
+        file.push({
+          sys: c.cat.value,
+          sysLib: c.cat.label,
+          sub: c.subs[k].value,
+          subLib: c.subs[k].label,
+        });
+  const dejaLa = (it) => occ.some((l) => l.some((x) => x && x.sys === it.sys && x.sub === it.sub));
+  const ecritures = [];
+  const restants = [];
+  const remplir = (ligne, slot) => {
+    if (occ[ligne][slot]) return;
+    const memeSys = (it) => occ[ligne].some((x) => x && x.sys === it.sys);
+    const it = file.find((x) => !dejaLa(x) && !memeSys(x)) || file.find((x) => !dejaLa(x));
+    if (!it) {
+      restants.push({ ligne, slot });
+      return;
+    }
+    occ[ligne][slot] = { sys: it.sys, sub: it.sub };
+    ecritures.push({ ligne, slot, ...it, cle: 'complement' });
+  };
+  // emplacement 1 de toutes les lignes, puis emplacement 3 ; l'emplacement 2 (respiration) seulement s'il est
+  // resté libre alors que la respiration est demandée (fiche de respiration absente de la liste)
+  for (let i = 0; i < 8; i++) remplir(i, 0);
+  for (let i = 0; i < 8; i++) remplir(i, 2);
+  if (options.respi !== false) for (let i = 0; i < 8; i++) remplir(i, 1);
+  return { ecritures, restants };
 }
 
 // nombre de propositions « emplacement 1 » déjà présentes dans les circuits (elles ne prennent pas de ligne)
