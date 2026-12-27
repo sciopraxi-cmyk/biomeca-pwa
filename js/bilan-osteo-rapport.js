@@ -1,5 +1,5 @@
 /* global _byScioHtml */
-/* global currentPatient, praticiens, nav, _oEsc, _pratLogoBlockHTML, _accessPermetImpression, showAccessRestrictedModal */
+/* global currentPatient, praticiens, nav, _oEsc, _pratLogoBlockHTML, _bandeauCss, _accessPermetImpression, showAccessRestrictedModal */
 /* global OSTEO_REGIONS, OSTEO_FIN_COURSE, OSTEO_TART, OSTEO_DRAPEAUX_ROUGES, OSTEO_DRAPEAUX_JAUNES, OSTEO_SYNTHESE_CATEGORIES, OSTEO_SYNTHESE_DYSF_TYPES, OSTEO_TR_TECHNIQUES, OSTEO_TR_MAX, OSTEO_TR_CONTRE_INDICATIONS -- js/bilan-osteo*.js */
 /* global _osteoStartBack, _osteoDrapeauxRouges, _osteoPsfsMoyenne, _osteoTrNbVisibles, _osteoTrSeanceRenseignee, _osteoSilhouetteSource, _osteoSilhouetteLegende, _osteoLireDOM, _osteoLireProgramme -- js/bilan-osteo*.js */
 /* global _m3dVuesRapport, _m3dRapportHTML -- js/biomeca.js */
@@ -610,7 +610,8 @@ function _osteoRapportHTML(d, p, prat, opts) {
   const age = p.ddn ? Math.floor((Date.now() - new Date(p.ddn)) / 31557600000) : '';
   const dateStr = opts.dateGeneration || new Date().toLocaleDateString('fr-FR');
   const logoCabinet = typeof _pratLogoBlockHTML === 'function' ? _pratLogoBlockHTML(prat) : '';
-  let h = '<style>' + OSTEO_RAPPORT_CSS + '</style><div class="rp-page">';
+  const cssBandeau = typeof _bandeauCss === 'function' ? _bandeauCss(prat, 'osteo') : '';
+  let h = '<style>' + OSTEO_RAPPORT_CSS + cssBandeau + '</style><div class="rp-page">';
   h +=
     '<div class="header"><span style="display:inline-flex;flex-direction:column;align-items:center;background:#fff;border-radius:8px;padding:10px 16px;gap:6px;">' +
     (opts.logo

@@ -3776,6 +3776,22 @@
           <button class="btn" id="pr-logo-remove" onclick="removePraticienLogo()" style="display:none;color:var(--red);font-size:11px;">✕ Retirer</button>
         </div>
       </div>
+      <!-- O3g — couleur du bandeau des rapports, une par type de bilan (bandeau seul ; texte blanc ou noir automatique). -->
+      <div style="margin-top:6px;">
+        <div style="font-size:10px;color:var(--mut);margin-bottom:3px;">Couleur du bandeau des rapports (par type de bilan ; ↺ = couleur d'origine)</div>
+        <div style="display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;"><input type="color" id="pr-bd-sport" value="#c8a96e" onchange="setBandeauCouleur('sport', this.value)" style="width:34px;height:26px;padding:0;border:1px solid var(--bord);border-radius:4px;background:none;"/> Podologie du sport <span style="color:var(--mut);font-size:10px;">(sans couleur : fond blanc, filet doré)</span></label>
+          <button class="btn" id="pr-bd-rz-sport" onclick="resetBandeauCouleur('sport')" style="display:none;font-size:11px;padding:2px 8px;" title="Rétablir la couleur d'origine">↺</button>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;"><input type="color" id="pr-bd-posturo" value="#0e1f38" onchange="setBandeauCouleur('posturo', this.value)" style="width:34px;height:26px;padding:0;border:1px solid var(--bord);border-radius:4px;background:none;"/> Bilan postural</label>
+          <button class="btn" id="pr-bd-rz-posturo" onclick="resetBandeauCouleur('posturo')" style="display:none;font-size:11px;padding:2px 8px;" title="Rétablir la couleur d'origine">↺</button>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;"><input type="color" id="pr-bd-pedicurie" value="#3a2606" onchange="setBandeauCouleur('pedicurie', this.value)" style="width:34px;height:26px;padding:0;border:1px solid var(--bord);border-radius:4px;background:none;"/> Pédicurie</label>
+          <button class="btn" id="pr-bd-rz-pedicurie" onclick="resetBandeauCouleur('pedicurie')" style="display:none;font-size:11px;padding:2px 8px;" title="Rétablir la couleur d'origine">↺</button>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;"><input type="color" id="pr-bd-podopediatrie" value="#4c0519" onchange="setBandeauCouleur('podopediatrie', this.value)" style="width:34px;height:26px;padding:0;border:1px solid var(--bord);border-radius:4px;background:none;"/> Podopédiatrie</label>
+          <button class="btn" id="pr-bd-rz-podopediatrie" onclick="resetBandeauCouleur('podopediatrie')" style="display:none;font-size:11px;padding:2px 8px;" title="Rétablir la couleur d'origine">↺</button>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;"><input type="color" id="pr-bd-osteo" value="#0e7c86" onchange="setBandeauCouleur('osteo', this.value)" style="width:34px;height:26px;padding:0;border:1px solid var(--bord);border-radius:4px;background:none;"/> Ostéopathie</label>
+          <button class="btn" id="pr-bd-rz-osteo" onclick="resetBandeauCouleur('osteo')" style="display:none;font-size:11px;padding:2px 8px;" title="Rétablir la couleur d'origine">↺</button>
+        </div>
+      </div>
       <!-- Signature et tampon : imprimés automatiquement sur les ordonnances. Redimensionnés côté
            client (400 × 200 px au plus) avant stockage, comme le logo. -->
       <div style="margin-top:6px;">
