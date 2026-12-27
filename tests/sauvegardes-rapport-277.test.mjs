@@ -631,7 +631,7 @@ describe('#277 D — envoi bloqué : rapport construit à 15 s, mention rouge vi
     {
       nom: 'Sport à l’écran (buildRapport)',
       monter: montageSport('buildRapport', 'rpt-body'),
-      titre: 'BILAN',
+      titre: 'rp-hdr',
     },
     {
       nom: 'Sport à l’impression (printReport)',
