@@ -1,4 +1,4 @@
-// Le rapport ostéo doit imprimer ses fonds (bandeau bleu, pastilles) même quand
+// Le rapport ostéo doit imprimer ses fonds (pastilles numérotées) même quand
 // « Graphiques d'arrière-plan » est décoché dans la fenêtre d'impression du navigateur.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -17,8 +17,8 @@ describe('Rapport ostéo : fonds imprimés', () => {
     expect(m[1]).toContain('-webkit-print-color-adjust:exact');
     expect(m[1].replace('-webkit-print-color-adjust', '')).toContain('print-color-adjust:exact');
   });
-  it('le bandeau et les pastilles ont bien un fond coloré (donc concernés)', () => {
-    expect(css).toMatch(/\.header\{[^}]*background:#0E7C86/);
+  it('les pastilles ont bien un fond coloré (donc concernées) ; l’en-tête est blanc', () => {
+    expect(css).toMatch(/\.header\{[^}]*background:#fff/);
     expect(css).toMatch(/\.section-num\{[^}]*background:#0E7C86/);
   });
 });

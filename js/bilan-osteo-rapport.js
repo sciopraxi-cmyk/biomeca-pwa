@@ -1,5 +1,5 @@
 /* global _byScioHtml */
-/* global currentPatient, praticiens, nav, _oEsc, _pratLogoBlockHTML, _accessPermetImpression, showAccessRestrictedModal */
+/* global currentPatient, praticiens, nav, _oEsc, _pratLogoBlockHTML, _rapportCss, _accessPermetImpression, showAccessRestrictedModal */
 /* global OSTEO_REGIONS, OSTEO_FIN_COURSE, OSTEO_TART, OSTEO_DRAPEAUX_ROUGES, OSTEO_DRAPEAUX_JAUNES, OSTEO_SYNTHESE_CATEGORIES, OSTEO_SYNTHESE_DYSF_TYPES, OSTEO_TR_TECHNIQUES, OSTEO_TR_MAX, OSTEO_TR_CONTRE_INDICATIONS -- js/bilan-osteo*.js */
 /* global _osteoStartBack, _osteoDrapeauxRouges, _osteoPsfsMoyenne, _osteoTrNbVisibles, _osteoTrSeanceRenseignee, _osteoSilhouetteSource, _osteoSilhouetteLegende, _osteoLireDOM, _osteoLireProgramme -- js/bilan-osteo*.js */
 /* global _m3dVuesRapport, _m3dRapportHTML -- js/biomeca.js */
@@ -15,7 +15,7 @@ const OSTEO_RAPPORT_CSS =
   '*{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
   'body{font-family:"Helvetica Neue",Arial,sans-serif;font-size:11px;color:#1f2937;background:#fff;}' +
   '.rp-page{width:210mm;max-width:100%;margin:0 auto;padding:0 0 12px;}' +
-  '.header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;background:#0E7C86;color:#fff;}' +
+  '.header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;background:#fff;color:#111827;border-bottom:1px solid #e5e7eb;}' +
   '.prat-info{text-align:right;font-size:10px;line-height:1.5;}.prat-name{font-weight:700;font-size:12px;}' +
   '.titre-rapport{padding:14px 20px 6px;}.titre-rapport h1{font-size:19px;color:#0E7C86;}.titre-rapport .sub{font-size:10px;color:#6b7280;margin-top:2px;}' +
   '.patient-card{margin:6px 20px 8px;padding:10px 14px;border:1px solid #d1e7e9;background:#f1fafa;border-radius:8px;}' +
@@ -610,7 +610,8 @@ function _osteoRapportHTML(d, p, prat, opts) {
   const age = p.ddn ? Math.floor((Date.now() - new Date(p.ddn)) / 31557600000) : '';
   const dateStr = opts.dateGeneration || new Date().toLocaleDateString('fr-FR');
   const logoCabinet = typeof _pratLogoBlockHTML === 'function' ? _pratLogoBlockHTML(prat) : '';
-  let h = '<style>' + OSTEO_RAPPORT_CSS + '</style><div class="rp-page">';
+  const cssCouleurs = typeof _rapportCss === 'function' ? _rapportCss(prat, 'osteo') : '';
+  let h = '<style>' + OSTEO_RAPPORT_CSS + cssCouleurs + '</style><div class="rp-page">';
   h +=
     '<div class="header"><span style="display:inline-flex;flex-direction:column;align-items:center;background:#fff;border-radius:8px;padding:10px 16px;gap:6px;">' +
     (opts.logo
@@ -700,8 +701,12 @@ async function buildRapportOsteo() {
     return;
   }
   const d = _osteoRapportCapture() || {};
+  // Même repli que les autres rapports : cabinet unique → ses coordonnées, même sans praticien rattaché.
   const prat =
-    (typeof praticiens !== 'undefined' && praticiens.find((pr) => pr.id == p.pratId)) || {};
+    (typeof praticiens !== 'undefined' &&
+      (praticiens.find((pr) => pr.id == p.pratId) ||
+        (praticiens.length === 1 ? praticiens[0] : null))) ||
+    {};
   const logo = (document.getElementById('imgjs-logo-sciopraxi') || {}).src || '';
   let sil = null;
   try {

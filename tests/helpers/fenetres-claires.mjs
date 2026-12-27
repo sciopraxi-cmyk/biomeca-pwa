@@ -992,6 +992,9 @@ export const SECTIONS_PODO_FICTIVES = [
   { titre: '📄 Conclusion', items: [kvF('Conclusion', 'Conclusion fictive')] },
 ];
 
+// Couleurs d'origine des rapports, lues dans biomeca.js (source unique : jamais recopiées).
+const RAPPORT_DEFAUTS = /const RAPPORT_COULEURS_DEFAUTS = (\{[\s\S]*?\n\});/.exec(SRC_BIOMECA)[1];
+
 async function executerRapport(code) {
   const synthese = { innerHTML: '' };
   const document = {
@@ -1039,6 +1042,14 @@ export async function rapportPedicurie() {
     ${fonction('_pedSectionNotesHTML')}
     ${fonction('_pedLireNotes')}
     ${fonction('_pratLogoBlockHTML')}
+    const RAPPORT_COULEURS_DEFAUTS = ${RAPPORT_DEFAUTS};
+    ${fonction('_bandeauHexValide')}
+    ${fonction('_rapportCouleur')}
+    ${fonction('_rapportCouleurs')}
+    ${fonction('_bandeauLuminance')}
+    ${fonction('_bandeauTexteSur')}
+    ${fonction('_rapportTeinte')}
+    ${fonction('_rapportGabaritCss')}
     ${fonction('buildPedicurieRapportHTML')}
     genererSynthesePedicurie();
     return buildPedicurieRapportHTML();`);
@@ -1052,6 +1063,14 @@ export async function rapportPodopediatrie() {
     var praticiens = [${JSON.stringify(PRATICIEN_FICTIF)}];
     ${fonction('_escHtml')}
     ${fonction('_pratLogoBlockHTML')}
+    const RAPPORT_COULEURS_DEFAUTS = ${RAPPORT_DEFAUTS};
+    ${fonction('_bandeauHexValide')}
+    ${fonction('_rapportCouleur')}
+    ${fonction('_rapportCouleurs')}
+    ${fonction('_bandeauLuminance')}
+    ${fonction('_bandeauTexteSur')}
+    ${fonction('_rapportTeinte')}
+    ${fonction('_rapportGabaritCss')}
     ${fonction('_podoSectionNotesHTML')}
     ${fonction('_podoLireNotes')}
     ${fonction('_formatAgeFromMonths')}
