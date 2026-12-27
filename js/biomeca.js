@@ -893,6 +893,13 @@ async function loadSupabaseData() {
   }
 
   setTimeout(function () { if (typeof _nettoyerPhotosIdb === 'function') _nettoyerPhotosIdb(); }, 8000);
+  // Garde anti-perte des praticiens : état connu au chargement ; liste vide mais copie de secours → on le dit.
+  _praticiensDernierNb = praticiens.length;
+  if (praticiens.length) _praticiensSecoursEcrire();
+  else if (_praticiensSecoursLire()) {
+    _showSyncErrorBanner('⚠️ Votre liste de praticiens est vide, mais une copie de secours existe sur cet appareil. ' +
+      'Ouvrez Praticiens et utilisez « Restaurer mon profil ».');
+  }
   currentPatient = null; bilanData = {};
   renderPatientList();
   renderPratList();
@@ -904,6 +911,14 @@ async function loadSupabaseData() {
 async function saveToSupabase() {
   if (globalThis?._modeConsultation) return; // mode consultation : aucune écriture
   if(!pwaUser?.token) return;
+  // Garde anti-perte des praticiens : jamais d'envoi d'une liste vide par-dessus une liste qui ne l'était pas
+  // (seule exception : suppression du dernier praticien confirmée par l'utilisateur).
+  if (!_envoiPraticiensAutorise(praticiens.length, _praticiensDernierNb, _suppressionPraticienVoulue)) {
+    if (typeof _etatApresCloud === 'function') _etatApresCloud(false);
+    console.warn('[garde-praticiens] envoi refusé : liste vide alors que le compte en avait', _praticiensDernierNb);
+    _showSyncErrorBanner(MSG_PRATICIENS_VIDES);
+    return;
+  }
   // Guard data race (task #64) : tant que loadSupabaseData n'a pas peuplé les
   // globales patients/praticiens, on REFUSE le POST en DB pour ne pas écraser
   // user_data.data avec un état incohérent (patients=[] en RAM avant fetch).
@@ -5084,7 +5099,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v387';
+const APP_BUILD = 'v388';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -7715,6 +7730,44 @@ function exportAllDataJSON() {
 // ══════════════════════════════════════════════════════
 // PRATICIENS
 // ══════════════════════════════════════════════════════
+// ===== Garde anti-perte des praticiens =====
+// Une seule écriture vide efface le profil de tous les appareils (la liste part en bloc dans user_data).
+// 1) saveToSupabase refuse d'envoyer une liste vide si le compte en avait ; 2) une copie de secours de la
+// dernière liste non vide reste sur l'appareil ; 3) Praticiens propose « Restaurer mon profil ».
+const PRAT_SECOURS_BASE = 'bm4-praticiens-secours';
+const MSG_PRATICIENS_VIDES = '⚠️ Enregistrement suspendu : la liste de vos praticiens est vide alors qu\'elle ne l\'était pas. ' +
+  'Rien n\'a été effacé dans le cloud. Ouvrez Praticiens et utilisez « Restaurer mon profil », ou rechargez la page.';
+let _praticiensDernierNb = 0;            // nombre de praticiens connus (chargés du cloud ou enregistrés)
+let _suppressionPraticienVoulue = false; // levé le temps d'une suppression confirmée par l'utilisateur
+function _envoiPraticiensAutorise(nbAEnvoyer, nbConnu, suppressionVoulue) {
+  return !(nbAEnvoyer === 0 && nbConnu > 0 && !suppressionVoulue);
+}
+function _praticiensSecoursEcrire() {
+  if (!Array.isArray(praticiens) || !praticiens.length) return;
+  const k = _scopedKey(PRAT_SECOURS_BASE);
+  if (!k) return;
+  try { localStorage.setItem(k, JSON.stringify({ date: new Date().toISOString(), liste: praticiens })); }
+  catch (e) { console.warn('[garde-praticiens] copie de secours non écrite :', e && e.message); }
+}
+function _praticiensSecoursLire() {
+  const k = _scopedKey(PRAT_SECOURS_BASE);
+  if (!k) return null;
+  try {
+    const o = JSON.parse(localStorage.getItem(k) || 'null');
+    return o && Array.isArray(o.liste) && o.liste.length ? o : null;
+  } catch (e) { return null; }
+}
+function restaurerPraticiensSecours() {
+  const s = _praticiensSecoursLire();
+  if (!s) { alert('Aucune copie de secours sur cet appareil.'); return; }
+  praticiens = JSON.parse(JSON.stringify(s.liste));
+  _praticiensDernierNb = praticiens.length;
+  savePraticiens();
+  renderPratList(); populatePratSelect();
+  _hideSyncErrorBanner();
+  alert('✓ Profil restauré : ' + praticiens.map(function (p) { return p.nom; }).join(', '));
+}
+
 function savePraticiens() {
   if (globalThis?._modeConsultation) return; // mode consultation : aucune écriture
   // #125 — Garde attribuable + écriture SCOPÉE (bm4-praticiens:<uid>).
@@ -7723,6 +7776,7 @@ function savePraticiens() {
   const kPr = _scopedKey('bm4-praticiens');
   if (kPr) localStorage.setItem(kPr, JSON.stringify(praticiens));
   saveToSupabase();
+  if (praticiens.length) { _praticiensDernierNb = praticiens.length; _praticiensSecoursEcrire(); }
 }
 
 // ===== #229-B — Logo praticien (upload + redimensionnement borné) =====
@@ -7865,7 +7919,11 @@ function createPraticien() {
 
 function deletePraticien(i) {
   if(!confirm('Supprimer ce praticien ?')) return;
-  praticiens.splice(i,1); savePraticiens(); renderPratList(); populatePratSelect();
+  praticiens.splice(i,1);
+  _suppressionPraticienVoulue = true; // suppression confirmée : la liste vide a le droit de partir
+  try { savePraticiens(); } finally { _suppressionPraticienVoulue = false; }
+  if (!praticiens.length) _praticiensDernierNb = 0;
+  renderPratList(); populatePratSelect();
 }
 
 
@@ -10278,7 +10336,15 @@ async function ouvrirBilanPosturo(patIdx, bilanIdx) {
 }
 function renderPratList() {
   const el = document.getElementById('prat-list-el');
-  if (!praticiens.length) { el.innerHTML='<div style="font-size:12px;color:var(--mut);padding:8px 0;">Aucun praticien.</div>'; return; }
+  if (!praticiens.length) {
+    const sec = _praticiensSecoursLire();
+    el.innerHTML = '<div style="font-size:12px;color:var(--mut);padding:8px 0;">Aucun praticien.</div>' + (sec
+      ? '<div id="prat-secours" style="margin-top:6px;padding:10px;border:1px solid #f59e0b;background:#fffbeb;border-radius:8px;font-size:12px;">' +
+        'Une copie de secours de votre profil existe sur cet appareil (' + _escHtml(new Date(sec.date).toLocaleString('fr-FR')) + ').' +
+        '<div style="margin-top:6px;"><button class="btn" id="prat-secours-btn" onclick="restaurerPraticiensSecours()">Restaurer mon profil</button></div></div>'
+      : '');
+    return;
+  }
   el.innerHTML = praticiens.map((pr,i) => `
     <div class="prat-row">
       <div style="flex:1;"><div style="font-size:12px;font-weight:500;">${_escHtml(pr.nom)}</div>

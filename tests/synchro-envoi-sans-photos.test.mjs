@@ -34,6 +34,7 @@ function charger(reponse = 'ok') {
     let pwaUser = { id: ${JSON.stringify(UID)}, token: 'jeton-synthetique' };
     let patients = [], praticiens = [], currentPatient = null, bilanData = {};
     let _dataLoaded = true, _loadedFromFallback = false, _syncErrorShown = false;
+    let _praticiensDernierNb = 0, _suppressionPraticienVoulue = false; const MSG_PRATICIENS_VIDES = 'garde';
     let _nonSyncSeq = 0, _dernierSyncCloudAt = null;
     const envoyes = [];
     const supa = {
@@ -52,7 +53,7 @@ function charger(reponse = 'ok') {
     ${tableau('POSTURO_PHOTO_KEYS')}
     ${tableau('PODOPEDIATRIE_PHOTO_KEYS')}
     ${tableau('PEDICURIE_GALLERY_DEFS')}
-    ${['_scopedKey', '_lireMarqueurNonSync', '_marquerNonSynchronise', '_confirmerSyncCloud', '_recupererSaisieNonSynchronisee', '_countDataUnits', '_galleryDynKeys', '_pedicurieDynKeys', '_stripDataURLsForPersist', '_restoreDataURLsAfterPersist', 'saveToSupabase'].map(fonction).join('\n')}
+    ${['_envoiPraticiensAutorise', '_scopedKey', '_lireMarqueurNonSync', '_marquerNonSynchronise', '_confirmerSyncCloud', '_recupererSaisieNonSynchronisee', '_countDataUnits', '_galleryDynKeys', '_pedicurieDynKeys', '_stripDataURLsForPersist', '_restoreDataURLsAfterPersist', 'saveToSupabase'].map(fonction).join('\n')}
     return { saveToSupabase, poser(p, pr) { patients = p; praticiens = pr; }, patients: () => patients, envoyes };
   `;
   // eslint-disable-next-line no-new-func -- extraction contrôlée de code du dépôt, jamais d'entrée externe

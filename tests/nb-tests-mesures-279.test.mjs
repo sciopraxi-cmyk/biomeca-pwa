@@ -62,6 +62,7 @@ function charger(noms, p, reponses = [], extra = '') {
     // A2 / PR 1 — reprise au démarrage : sans marqueur dans ce scénario, bouchons neutres.
     function _scopedKey() { return null; } function _recupererSaisieNonSynchronisee() { return false; }
     let _dernierSyncCloudAt = null;
+    let _praticiensDernierNb = 0; function _praticiensSecoursLire() { return null; } function _praticiensSecoursEcrire() {}
     function _aboMeta() { return { modules: ['podo_sport'] }; }
     ${extra}
     ${optionnelle('_nbTestsMesures')}
