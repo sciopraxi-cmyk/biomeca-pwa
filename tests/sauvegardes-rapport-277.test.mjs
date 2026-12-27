@@ -158,12 +158,12 @@ const SCENARIOS = [
   },
   {
     n: 'R10',
-    titre: 'Podopédiatrie — onglet Rapport (showPodopediatrieSection(11))',
+    titre: 'Podopédiatrie — onglet Rapport (showPodopediatrieSection(12))',
     page: 'pg-podopediatrie',
     reelles: ['showPodopediatrieSection'],
-    selecteurs: { '#pg-podopediatrie .podopediatrie-section': sections(12) },
+    selecteurs: { '#pg-podopediatrie .podopediatrie-section': sections(13) },
     globales: { buildPodopediatrieRapportHTML: async () => '<p>rapport fictif</p>' },
-    jouer: (f) => f.showPodopediatrieSection(11),
+    jouer: (f) => f.showPodopediatrieSection(12),
     temoin: '_renderRapportPreviewIframe',
   },
   {

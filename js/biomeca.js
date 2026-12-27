@@ -5084,7 +5084,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v386';
+const APP_BUILD = 'v387';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -24246,10 +24246,10 @@ function showPodopediatrieSection(idx) {
       }
     }, 50);
   }
-  // #140 Phase 4c-1 — Onglet Synthèse (idx 9) : régénère la vue en lecture
+  // #140 Phase 4c-1 — Onglet Synthèse (idx 10 depuis l'onglet Notes libres) : régénère la vue en lecture
   // seule à chaque activation. Source unique de vérité partagée avec le
   // futur rapport PDF (Phase 4c-2) via _collectPodopediatrieSyntheseSections.
-  if (target === 9) {
+  if (target === 10) {
     if (typeof _renderPodopediatrieSynthese === 'function') _renderPodopediatrieSynthese();
   }
   // #140 Phase 0b — Onglet Rapport : régénère l'aperçu à chaque activation.
@@ -24261,7 +24261,7 @@ function showPodopediatrieSection(idx) {
   // 9 visuels). Placeholder immédiat pour éviter un aperçu vide/figé pendant
   // le prefetch Storage, puis remplacement au retour de la Promise. Aucun
   // await sur le hook lui-même (showPodopediatrieSection reste sync).
-  if (target === 11) {
+  if (target === 12) {
     const bodyEl = document.getElementById('podopediatrie-rapport-body');
     if (bodyEl && typeof buildPodopediatrieRapportHTML === 'function') {
       bodyEl.innerHTML = '<div style="font-style:italic;color:var(--mut);padding:12px 0;">⏳ Préparation de l\'aperçu…</div>';
@@ -25150,6 +25150,24 @@ function _renderPodoPiedsBlock(piedsResult) {
 // target === 11 dans showPodopediatrieSection L14865-14870, impression
 // printRapportPodopediatrie ci-dessous) attendent la Promise avant d'insérer
 // le HTML — garantie anti-race documentée en Phase 4c-2b.
+// Bloc « Notes du praticien » du rapport podopédiatrie : '' si la case n'est pas cochée ou si le texte est vide.
+// Marqueur data-notes-praticien : retiré par _portailRetirerNotes, jamais publié au portail.
+function _podoSectionNotesHTML(d) {
+  d = d || {};
+  const t = String(d.podo_notes_libres || '').trim();
+  if (d.podo_notes_rapport !== true || !t) return '';
+  return '<div class="rp-section" data-notes-praticien="bloc" style="break-inside:avoid;page-break-inside:avoid;margin-top:14px;">'
+    + '<div class="rp-section-title">Notes du praticien</div>'
+    + '<div style="font-size:11px;white-space:pre-wrap;">' + _escHtml(t) + '</div></div>';
+}
+// État courant des notes : le DOM fait foi quand l'onglet existe (comme la conclusion), sinon le bilan enregistré.
+function _podoLireNotes() {
+  const t = document.querySelector('#pg-podopediatrie [data-field="podo_notes_libres"]');
+  const c = document.querySelector('#pg-podopediatrie [data-field="podo_notes_rapport"]');
+  if (t && c) return { podo_notes_libres: t.value, podo_notes_rapport: c.checked };
+  const d = (currentPatient && currentPatient.bilanDataPodopediatrie) || {};
+  return { podo_notes_libres: d.podo_notes_libres, podo_notes_rapport: d.podo_notes_rapport };
+}
 async function buildPodopediatrieRapportHTML() {
   var p = (typeof currentPatient !== 'undefined' && currentPatient) ? currentPatient : {};
   var prat = (typeof praticiens !== 'undefined' && praticiens)
@@ -25314,6 +25332,7 @@ async function buildPodopediatrieRapportHTML() {
   if (!body) {
     body = '<p style="font-style:italic;color:#666;">Aucune donnée renseignée pour le moment.</p>';
   }
+  body += _podoSectionNotesHTML(_podoLireNotes()); // notes du praticien : TOUJOURS en dernier
   var css = '<style>'
     + '*{margin:0;padding:0;box-sizing:border-box;}'
     + 'body{font-family:"Helvetica Neue",Arial,sans-serif;font-size:11px;color:#1f2937;background:#fff;}'

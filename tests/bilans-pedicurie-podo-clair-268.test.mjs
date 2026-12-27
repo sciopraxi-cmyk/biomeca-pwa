@@ -167,7 +167,7 @@ describe('#268 L3 — couleurs d’identité arbitrées', () => {
   it('I-podo. Podopédiatrie : titre, onglets, boutons et bandeau en --podo-encre', () => {
     expect(style(tous(podo).find((n) => n.tag === 'h2')).color).toBe('var(--podo-encre)');
     const onglets = tous(podo).filter((n) => aCl(n, 'podopediatrie-tab'));
-    expect(onglets).toHaveLength(12);
+    expect(onglets).toHaveLength(13);
     for (const o of onglets) expect(style(o).border).toBe('1px solid var(--podo-encre)');
     expect(style(tous(podo).find((n) => n.attrs.id === 'podo-btn-print')).background).toBe(
       'var(--podo-encre)'

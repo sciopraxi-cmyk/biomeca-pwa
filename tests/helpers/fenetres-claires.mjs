@@ -1052,6 +1052,8 @@ export async function rapportPodopediatrie() {
     var praticiens = [${JSON.stringify(PRATICIEN_FICTIF)}];
     ${fonction('_escHtml')}
     ${fonction('_pratLogoBlockHTML')}
+    ${fonction('_podoSectionNotesHTML')}
+    ${fonction('_podoLireNotes')}
     ${fonction('_formatAgeFromMonths')}
     function _collectPodopediatrieSyntheseSections() { return ${JSON.stringify(SECTIONS_PODO_FICTIVES)}; }
     ${fonction('_buildGalleryReportHTML')}
