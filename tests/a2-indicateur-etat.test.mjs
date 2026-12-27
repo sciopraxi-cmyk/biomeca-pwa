@@ -72,6 +72,7 @@ function monter(o = {}) {
     '_confirmerSyncCloud',
     '_countDataUnits',
     'savePatients',
+    '_envoiPraticiensAutorise',
     'saveToSupabase',
     '_scheduleBilanAutosave',
   ];
@@ -80,6 +81,7 @@ function monter(o = {}) {
       'const STORAGE_QUOTA_BYTES = 10 * 1024 * 1024, STORAGE_WARNING_THRESHOLD = 0.8, STORAGE_CRITICAL_THRESHOLD = 0.95;',
       'let _stockageIncident = false, _quotaWarningShown = false, _intentionalReduction = false;',
       'let _nonSyncSeq = 0, _dernierSyncCloudAt = null, _dataLoaded = true, _loadedFromFallback = false, _syncErrorShown = false;',
+      'let _praticiensDernierNb = 0, _suppressionPraticienVoulue = false; const MSG_PRATICIENS_VIDES = "garde";',
       'let _bilanAutosaveTimer = null, _bilanAutosaveFlavor = null;',
       'let _etatSauv = null, _photoEchecDansSauvegarde = false;',
       'const ETAT_SAUV_ANCRES = ' +
@@ -296,7 +298,8 @@ describe('branchement (lecture statique)', () => {
   it("savePatients, saveToSupabase et l'autosave alimentent l'indicateur", () => {
     expect(fonction('savePatients')).toContain('_etatApresLocal(true)');
     expect(fonction('saveToSupabase')).toContain('_etatApresCloud(true, _seqEnvoi)');
-    expect(fonction('saveToSupabase').split('_etatApresCloud(false)').length - 1).toBe(4);
+    // 4 chemins d'échec d'envoi + 1 refus de la garde anti-perte des praticiens
+    expect(fonction('saveToSupabase').split('_etatApresCloud(false)').length - 1).toBe(5);
     expect(fonction('_scheduleBilanAutosave')).toContain("_etatSauvegarde('dirty')");
   });
 });
