@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 // Le module testé : la copie sabotée si OSTEO_EXA_SRC est posé (aucun import relatif dans ce module).
 const { planifier, completer, proposerExercices, resoudre } = process.env.OSTEO_EXA_SRC
   ? await import(pathToFileURL(process.env.OSTEO_EXA_SRC).href)
-  : await import('../js/mannequin3d/exercices-auto.js?v=v388');
+  : await import('../js/mannequin3d/exercices-auto.js?v=v389');
 
 const lire = (f) => readFileSync(join(RACINE, f), 'utf8');
 const SRC_O3 = process.env.OSTEO_O3_SRC
