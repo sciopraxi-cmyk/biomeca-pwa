@@ -701,8 +701,12 @@ async function buildRapportOsteo() {
     return;
   }
   const d = _osteoRapportCapture() || {};
+  // Même repli que les autres rapports : cabinet unique → ses coordonnées, même sans praticien rattaché.
   const prat =
-    (typeof praticiens !== 'undefined' && praticiens.find((pr) => pr.id == p.pratId)) || {};
+    (typeof praticiens !== 'undefined' &&
+      (praticiens.find((pr) => pr.id == p.pratId) ||
+        (praticiens.length === 1 ? praticiens[0] : null))) ||
+    {};
   const logo = (document.getElementById('imgjs-logo-sciopraxi') || {}).src || '';
   let sil = null;
   try {

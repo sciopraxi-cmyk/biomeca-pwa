@@ -10,12 +10,22 @@ const PRENOM = 'E2E';
 const NOTES = 'Notes fictives du praticien';
 // bande / titres : clair (texte attendu noir) ou foncé (texte attendu blanc)
 const COULEURS: Record<string, Record<string, string>> = {
-  sport: { titres: '#aa3300' },
-  posturo: { bande: '#ffee00', titres: '#aa3300' },
-  pedicurie: { bande: '#a9dfbf', titres: '#1a237e' },
-  podopediatrie: { bande: '#1a237e', titres: '#a9dfbf' },
-  osteo: { bande: '#7b1fa2', titres: '#f5a623' },
+  sport: { bandeau: '#ffee00', titres: '#aa3300' },
+  posturo: { bandeau: '#a9dfbf', titres: '#1a237e' },
+  pedicurie: { bandeau: '#f5a623', titres: '#7b1fa2' },
+  podopediatrie: { bandeau: '#1a237e', titres: '#2e7d32' },
+  osteo: { bandeau: '#c0392b', titres: '#00695c' },
 };
+const TITRE: Record<string, string> = {
+  sport: 'Bilan podologique du sportif',
+  posturo: 'Bilan Étude de la Posture',
+  pedicurie: 'Bilan de Pédicurie',
+  podopediatrie: 'Bilan de Podopédiatrie',
+  osteo: 'Bilan ostéopathique',
+};
+// teinte = couleur éclaircie vers le blanc (part = proportion de couleur gardée)
+const teinte = (h: string, part: number) =>
+  `rgb(${[1, 3, 5].map((i) => Math.round(255 - (255 - parseInt(h.slice(i, i + 2), 16)) * part)).join(', ')})`;
 const rgb = (h: string) =>
   `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`;
 const BLANC = 'rgb(255, 255, 255)';
@@ -46,35 +56,42 @@ async function mesurer(page: Page, bilan: string, html: string | null) {
         d = f.contentDocument!;
       }
       const w = d.defaultView!;
-      const cs = (e: Element | null, p: string) => (e ? (w.getComputedStyle(e) as any)[p] : null);
+      const cs = (e: Element | null, p: string, pseudo?: string) =>
+        e ? (w.getComputedStyle(e, pseudo) as any)[p] : null;
       const racine = b === 'sport' ? d.querySelector('#rpt-body')! : d;
       const q = (s: string) => racine.querySelector(s);
-      const titreNotes = (sel: string) =>
-        Array.from(racine.querySelectorAll(sel)).find((e) =>
-          (e.textContent || '').trim().startsWith('Notes du praticien')
-        ) || null;
       const entete = q(b === 'sport' ? '.rp-hdr' : '.header');
+      const carte = q(b === 'sport' ? '.rp-pt-info' : '.patient-card');
+      const notes = Array.from(racine.querySelectorAll('.rp-section-title, .section-label')).find(
+        (e) => (e.textContent || '').trim().startsWith('Notes du praticien')
+      )!;
       const r: any = {
         enteteFond: cs(entete, 'backgroundColor'),
+        enteteTexte: (entete?.textContent || '').trim(),
         nomPrat: cs(q('.prat-name, .rp-prat strong, .rp-prat'), 'color'),
-        aBilan: !!entete && /(^|\s)BILAN(\s|$)/.test((entete.textContent || '').trim()),
+        aBilan: /(^|\s)BILAN(\s|$)/.test((entete?.textContent || '').trim()),
+        titreRapport: (q('.titre-rapport h1')?.textContent || '').trim(),
+        titreRapportCouleur: cs(q('.titre-rapport h1'), 'color'),
+        titreRapportTaille: cs(q('.titre-rapport h1'), 'fontSize'),
         bandeFond: cs(q('.titre-rapport'), 'backgroundColor'),
-        bandeTexte: cs(q('.titre-rapport h1'), 'color'),
+        carteFond: cs(carte, 'backgroundColor'),
+        carteBordure: cs(carte, 'borderTopColor'),
+        titreCouleur: cs(notes, 'color'),
+        pied: cs(q('.footer'), 'backgroundColor'),
+        fondSection: cs(q('.rp-section'), 'backgroundColor'),
+        fondSynthese: cs(q('.rp-synthese-fond'), 'backgroundColor'),
       };
-      if (b === 'posturo' || b === 'osteo') {
-        const lab = titreNotes('.section-label');
-        r.titreCouleur = cs(lab, 'color');
-        const num = lab?.parentElement?.querySelector('.section-num') || null;
-        r.pastilleFond = cs(num, 'backgroundColor');
-        r.pastilleTexte = cs(num, 'color');
-      } else if (b === 'podopediatrie') {
-        const t = titreNotes('.rp-section-title');
-        r.titreCouleur = cs(t, 'color');
-        r.titreTrait = cs(t, 'borderBottomColor');
+      if (notes.classList.contains('rp-section-title')) {
+        r.pastille = cs(notes, 'backgroundColor', '::before');
+        r.numero = cs(notes, 'content', '::before');
+        r.trait = cs(notes, 'backgroundColor', '::after');
       } else {
-        const t = titreNotes('div[style*="text-transform:uppercase"]');
-        r.titreCouleur = cs(t, 'color');
-        r.titreTrait = cs(t, 'borderBottomColor');
+        const num = notes.parentElement?.querySelector('.section-num') || null;
+        r.pastille = cs(num, 'backgroundColor');
+        r.trait = cs(
+          notes.parentElement?.querySelector('.section-line') || null,
+          'backgroundColor'
+        );
       }
       if (f) f.remove();
       return r;
@@ -98,7 +115,6 @@ test('O3g : en-tête blanc, couleurs de bande et de titres par bilan (fiche → 
   try {
     // 1) fiche praticien : un sélecteur par zone, pas de bande pour le sport
     await page.evaluate(() => eval('nav')('pg-praticiens'));
-    await expect(page.locator('#pr-bd-sport-bande')).toHaveCount(0);
     for (const [k, zs] of Object.entries(COULEURS)) {
       for (const z of Object.keys(zs)) {
         await expect(page.locator(`#pr-bd-${k}-${z}`)).toBeVisible();
@@ -217,6 +233,7 @@ test('O3g : en-tête blanc, couleurs de bande et de titres par bilan (fiche → 
     });
     mes.sport = await mesurer(page, 'sport', null);
     html.sport = await page.evaluate(() => document.getElementById('rpt-body')!.innerHTML);
+    if (dossier) await page.locator('#rpt-body').screenshot({ path: `${dossier}/sport-appli.png` });
 
     for (const b of ['posturo', 'pedicurie', 'podopediatrie', 'osteo']) {
       mes[b] = await mesurer(page, b, html[b]);
@@ -224,33 +241,33 @@ test('O3g : en-tête blanc, couleurs de bande et de titres par bilan (fiche → 
     }
     if (dossier) writeFileSync(`${dossier}/rapport-sport.html`, html.sport);
 
-    // 3) vérifications : en-tête blanc, plus de « BILAN », bande, titres
+    // 3) vérifications : en-tête blanc + coordonnées, titre du rapport, carte patient, titres, pas de fond
     const sombre = (c: string) => {
       const m = /rgb\((\d+), (\d+), (\d+)/.exec(c)!;
       return (+m[1] + +m[2] + +m[3]) / 3 < 100;
     };
+    const TRANSPARENT = ['rgba(0, 0, 0, 0)', BLANC];
     for (const [b, m] of Object.entries(mes) as [string, any][]) {
-      if (b === 'sport') expect(['rgba(0, 0, 0, 0)', BLANC], `entête ${b}`).toContain(m.enteteFond);
-      else expect(m.enteteFond, `entête ${b}`).toBe(BLANC);
+      const z = COULEURS[b];
+      expect(TRANSPARENT, `entête ${b}`).toContain(m.enteteFond);
+      expect(m.enteteTexte, `coordonnées praticien ${b}`).toContain(nomPrat);
       expect(sombre(m.nomPrat), `nom praticien lisible ${b}`).toBe(true);
       expect(m.aBilan, `mot BILAN ${b}`).toBe(false);
-      const z = COULEURS[b];
-      if (z.bande && b !== 'osteo') {
-        expect(m.bandeFond, `bande ${b}`).toBe(rgb(z.bande));
-        expect(m.bandeTexte, `texte bande ${b}`).toBe(
-          ['#ffee00', '#a9dfbf'].includes(z.bande) ? NOIR : BLANC
-        );
-      }
-      if (z.bande && b === 'osteo') expect(m.bandeTexte, 'titre ostéo').toBe(rgb(z.bande));
+      expect(m.titreRapport, `titre ${b}`).toBe(TITRE[b]);
+      expect(m.titreRapportCouleur, `titre couleur ${b}`).toBe(rgb(z.titres));
+      expect(m.titreRapportTaille, `titre taille ${b}`).toBe('19px');
+      expect(TRANSPARENT, `plus de bande ${b}`).toContain(m.bandeFond);
+      expect(m.carteFond, `carte fond ${b}`).toBe(teinte(z.bandeau, 0.06));
+      expect(m.carteBordure, `carte bordure ${b}`).toBe(teinte(z.bandeau, 0.18));
       expect(m.titreCouleur, `titres ${b}`).toBe(rgb(z.titres));
-      if (b === 'posturo' || b === 'osteo') {
-        expect(m.pastilleFond, `pastille ${b}`).toBe(rgb(z.titres));
-      } else {
-        expect(m.titreTrait, `trait ${b}`).toBe(rgb(z.titres));
-      }
+      expect(m.pastille, `pastille ${b}`).toBe(rgb(z.titres));
+      expect(m.trait, `trait ${b}`).toBe(teinte(z.titres, 0.2));
+      if (m.pied !== null) expect(TRANSPARENT, `pied ${b}`).toContain(m.pied);
+      if (m.fondSection !== null) expect(TRANSPARENT, `fond section ${b}`).toContain(m.fondSection);
+      if (m.fondSynthese !== null)
+        expect(TRANSPARENT, `fond synthèse ${b}`).toContain(m.fondSynthese);
     }
-    // la bande ne bouge pas quand seul « titres » est réglé (sport : pas de bande du tout)
-    expect(mes.sport.bandeFond).toBeNull();
+    expect(mes.pedicurie.fondSynthese, 'synthèse pédicurie présente').not.toBeNull();
 
     // 4) le rapport publié au patient reprend les couleurs ; les notes n'y sont pas
     await page.evaluate(async (n) => {
@@ -258,7 +275,9 @@ test('O3g : en-tête blanc, couleurs de bande et de titres par bilan (fiche → 
       eval('nav')('pg-podopediatrie');
     }, nom);
     const publie: string = await page.evaluate(() => eval('_portailHtmlRapport')('podopediatrie'));
-    expect(publie).toContain(`.titre-rapport{background:${COULEURS.podopediatrie.bande};}`);
+    expect(publie).toMatch(
+      new RegExp(`\\.titre-rapport h1\\{[^}]*color:${COULEURS.podopediatrie.titres};`)
+    );
     expect(publie).not.toContain(NOTES);
 
     // 5) modifier le praticien : les couleurs reviennent, ↺ rétablit la couleur d'origine
@@ -271,9 +290,9 @@ test('O3g : en-tête blanc, couleurs de bande et de titres par bilan (fiche → 
         await expect(page.locator(`#pr-bd-${k}-${z}`)).toHaveValue(c);
       }
     }
-    await page.click('#pr-bd-rz-posturo-bande');
-    await expect(page.locator('#pr-bd-posturo-bande')).toHaveValue('#0f766e');
-    await expect(page.locator('#pr-bd-rz-posturo-bande')).toBeHidden();
+    await page.click('#pr-bd-rz-posturo-bandeau');
+    await expect(page.locator('#pr-bd-posturo-bandeau')).toHaveValue('#0e1f38');
+    await expect(page.locator('#pr-bd-rz-posturo-bandeau')).toBeHidden();
     await page.click('button:has-text("Modifier le praticien")');
     const apres: any = await page.evaluate(
       (n) => eval('praticiens').find((x: any) => x.nom === n)?.couleursRapport,
