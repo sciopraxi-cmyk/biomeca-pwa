@@ -2,27 +2,24 @@ import { writeFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { login, requireCredentials } from './fixtures/auth';
 
-// O3g : couleur du bandeau des rapports, une par type de bilan, réglée dans la fiche praticien.
-// Praticien et patient FICTIFS, supprimés en fin de test. O3G_CAPTURES=<dossier> écrit les rapports.
+// O3g : en-tête blanc partout ; bande de titre + titres de parties réglables par bilan dans la
+// fiche praticien. Praticien et patient FICTIFS, supprimés en fin de test.
+// O3G_CAPTURES=<dossier> écrit les rapports (hors dépôt).
 
 const PRENOM = 'E2E';
-// clair (texte attendu noir) / foncé (texte attendu blanc)
-const COULEURS: Record<string, string> = {
-  sport: '#ffee00',
-  posturo: '#aa3300',
-  pedicurie: '#a9dfbf',
-  podopediatrie: '#1a237e',
-  osteo: '#f5f5f5',
-};
-const TEXTE: Record<string, string> = {
-  sport: 'rgb(17, 17, 17)',
-  posturo: 'rgb(255, 255, 255)',
-  pedicurie: 'rgb(17, 17, 17)',
-  podopediatrie: 'rgb(255, 255, 255)',
-  osteo: 'rgb(17, 17, 17)',
+const NOTES = 'Notes fictives du praticien';
+// bande / titres : clair (texte attendu noir) ou foncé (texte attendu blanc)
+const COULEURS: Record<string, Record<string, string>> = {
+  sport: { titres: '#aa3300' },
+  posturo: { bande: '#ffee00', titres: '#aa3300' },
+  pedicurie: { bande: '#a9dfbf', titres: '#1a237e' },
+  podopediatrie: { bande: '#1a237e', titres: '#a9dfbf' },
+  osteo: { bande: '#7b1fa2', titres: '#f5a623' },
 };
 const rgb = (h: string) =>
   `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`;
+const BLANC = 'rgb(255, 255, 255)';
+const NOIR = 'rgb(17, 17, 17)';
 
 async function supprimerPatient(page: Page, nom: string) {
   const carte = page.locator('#pt-list-el > div', { has: page.locator(`text=${PRENOM} ${nom}`) });
@@ -31,68 +28,99 @@ async function supprimerPatient(page: Page, nom: string) {
   await expect(carte).toHaveCount(0, { timeout: 10_000 });
 }
 
-// Rend le HTML du rapport dans un iframe neuf et lit les styles RÉELLEMENT calculés du bandeau.
-async function rendu(page: Page, html: string) {
-  return page.evaluate(async (h: string) => {
-    const f = document.createElement('iframe');
-    f.style.cssText = 'position:fixed;left:-9999px;width:900px;height:600px';
-    document.body.appendChild(f);
-    await new Promise<void>((ok) => {
-      f.onload = () => ok();
-      f.srcdoc = h;
-    });
-    const d = f.contentDocument!;
-    const hd = d.querySelector('.header') as HTMLElement;
-    const nom = d.querySelector('.header .prat-name') as HTMLElement;
-    const r = {
-      fond: getComputedStyle(hd).backgroundColor,
-      nom: getComputedStyle(nom).color,
-      titre: getComputedStyle(d.querySelector('.titre-rapport')!).backgroundColor,
-    };
-    f.remove();
-    return r;
-  }, html);
+// Mesure les styles calculés d'un rapport. `html` = document complet rendu dans un iframe neuf ;
+// sans `html`, mesure l'aperçu sport déjà présent dans la page (#rpt-body).
+async function mesurer(page: Page, bilan: string, html: string | null) {
+  return page.evaluate(
+    async ({ b, h }: { b: string; h: string | null }) => {
+      let d: Document = document;
+      let f: HTMLIFrameElement | null = null;
+      if (h !== null) {
+        f = document.createElement('iframe');
+        f.style.cssText = 'position:fixed;left:-9999px;width:900px;height:600px';
+        document.body.appendChild(f);
+        await new Promise<void>((ok) => {
+          f!.onload = () => ok();
+          f!.srcdoc = h;
+        });
+        d = f.contentDocument!;
+      }
+      const w = d.defaultView!;
+      const cs = (e: Element | null, p: string) => (e ? (w.getComputedStyle(e) as any)[p] : null);
+      const racine = b === 'sport' ? d.querySelector('#rpt-body')! : d;
+      const q = (s: string) => racine.querySelector(s);
+      const titreNotes = (sel: string) =>
+        Array.from(racine.querySelectorAll(sel)).find((e) =>
+          (e.textContent || '').trim().startsWith('Notes du praticien')
+        ) || null;
+      const entete = q(b === 'sport' ? '.rp-hdr' : '.header');
+      const r: any = {
+        enteteFond: cs(entete, 'backgroundColor'),
+        nomPrat: cs(q('.prat-name, .rp-prat strong, .rp-prat'), 'color'),
+        aBilan: !!entete && /(^|\s)BILAN(\s|$)/.test((entete.textContent || '').trim()),
+        bandeFond: cs(q('.titre-rapport'), 'backgroundColor'),
+        bandeTexte: cs(q('.titre-rapport h1'), 'color'),
+      };
+      if (b === 'posturo' || b === 'osteo') {
+        const lab = titreNotes('.section-label');
+        r.titreCouleur = cs(lab, 'color');
+        const num = lab?.parentElement?.querySelector('.section-num') || null;
+        r.pastilleFond = cs(num, 'backgroundColor');
+        r.pastilleTexte = cs(num, 'color');
+      } else if (b === 'podopediatrie') {
+        const t = titreNotes('.rp-section-title');
+        r.titreCouleur = cs(t, 'color');
+        r.titreTrait = cs(t, 'borderBottomColor');
+      } else {
+        const t = titreNotes('div[style*="text-transform:uppercase"]');
+        r.titreCouleur = cs(t, 'color');
+        r.titreTrait = cs(t, 'borderBottomColor');
+      }
+      if (f) f.remove();
+      return r;
+    },
+    { b: bilan, h: html }
+  );
 }
 
-const enveloppe = (corps: string) =>
-  `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${corps}</body></html>`;
-
-test('O3g : couleur du bandeau par bilan (fiche praticien → 5 rapports → portail)', async ({
+test('O3g : en-tête blanc, couleurs de bande et de titres par bilan (fiche → 5 rapports → portail)', async ({
   page,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000);
   requireCredentials();
   const erreurs: string[] = [];
   page.on('pageerror', (e) => erreurs.push(e.message));
   page.on('dialog', (d) => d.accept());
-  const nom = `Bandeau${Date.now()}`;
+  const nom = `Couleurs${Date.now()}`;
   const nomPrat = `PratO3g${Date.now()}`;
   const dossier = process.env.O3G_CAPTURES;
   await login(page);
   try {
-    // 1) fiche praticien : 5 sélecteurs, créer un praticien fictif avec les 5 couleurs
+    // 1) fiche praticien : un sélecteur par zone, pas de bande pour le sport
     await page.evaluate(() => eval('nav')('pg-praticiens'));
-    for (const k of Object.keys(COULEURS)) {
-      await expect(page.locator(`#pr-bd-${k}`)).toBeVisible();
-      await expect(page.locator(`#pr-bd-rz-${k}`)).toBeHidden();
+    await expect(page.locator('#pr-bd-sport-bande')).toHaveCount(0);
+    for (const [k, zs] of Object.entries(COULEURS)) {
+      for (const z of Object.keys(zs)) {
+        await expect(page.locator(`#pr-bd-${k}-${z}`)).toBeVisible();
+        await expect(page.locator(`#pr-bd-rz-${k}-${z}`)).toBeHidden();
+      }
     }
     await page.fill('#pr-nom', nomPrat);
-    for (const [k, c] of Object.entries(COULEURS)) {
-      await page.locator(`#pr-bd-${k}`).evaluate((el: HTMLInputElement, v: string) => {
-        el.value = v;
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-      }, c);
-      await expect(page.locator(`#pr-bd-rz-${k}`)).toBeVisible();
+    for (const [k, zs] of Object.entries(COULEURS)) {
+      for (const [z, c] of Object.entries(zs)) {
+        await page.locator(`#pr-bd-${k}-${z}`).evaluate((el: HTMLInputElement, v: string) => {
+          el.value = v;
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        }, c);
+        await expect(page.locator(`#pr-bd-rz-${k}-${z}`)).toBeVisible();
+      }
     }
     await page.click('button:has-text("Enregistrer le praticien")');
     const stocke: any = await page.evaluate(
-      (n) => eval('praticiens').find((x: any) => x.nom === n)?.couleursBandeau,
+      (n) => eval('praticiens').find((x: any) => x.nom === n)?.couleursRapport,
       nomPrat
     );
     expect(stocke).toEqual(COULEURS);
-    // formulaire remis à zéro après création
-    for (const k of Object.keys(COULEURS))
-      await expect(page.locator(`#pr-bd-rz-${k}`)).toBeHidden();
 
     // 2) patient fictif rattaché à ce praticien
     await page.evaluate(() => eval('nav')('pg-patients'));
@@ -106,111 +134,153 @@ test('O3g : couleur du bandeau par bilan (fiche praticien → 5 rapports → por
       ({ n, np }) => {
         const p = eval('patients').find((x: any) => x.nom === n);
         p.pratId = eval('praticiens').find((x: any) => x.nom === np).id;
-        p.bilanDataPodopediatrie = { periode: 'IV', ageMonths: 150 };
+        p.bilanDataPodopediatrie = {
+          periode: 'IV',
+          ageMonths: 150,
+          podo_notes_libres: 'Notes fictives du praticien',
+          podo_notes_rapport: true,
+        };
         p.currentBilanPodopediatrieSousType = 'initial';
       },
       { n: nom, np: nomPrat }
     );
 
+    const mes: Record<string, any> = {};
     const html: Record<string, string> = {};
+
     // podopédiatrie
-    html.podopediatrie = await page.evaluate(async (n) => {
-      const p = eval('patients').find((x: any) => x.nom === n);
-      await eval('selectPatient')(p);
+    await page.evaluate(async (n) => {
+      await eval('selectPatient')(eval('patients').find((x: any) => x.nom === n));
       eval('nav')('pg-podopediatrie');
-      return await eval('buildPodopediatrieRapportHTML')();
     }, nom);
+    await page.click('#pdptab-9');
+    await page.fill('[data-field="podo_notes_libres"]', NOTES);
+    await page.check('#podo-notes-rapport');
+    html.podopediatrie = await page.evaluate(() => eval('buildPodopediatrieRapportHTML')());
     // pédicurie
-    html.pedicurie = await page.evaluate(async (n) => {
-      const p = eval('patients').find((x: any) => x.nom === n);
-      await eval('selectPatient')(p);
+    await page.evaluate(async (n) => {
+      await eval('selectPatient')(eval('patients').find((x: any) => x.nom === n));
       eval('nav')('pg-pedicurie');
+    }, nom);
+    await page.click('#pdtab-8');
+    await page.fill('[data-field="ped_notes_libres"]', NOTES);
+    await page.check('#ped-notes-rapport');
+    html.pedicurie = await page.evaluate(() => {
       eval('genererSynthesePedicurie')();
       return eval('buildPedicurieRapportHTML')();
-    }, nom);
+    });
     // posturo
-    html.posturo = await page.evaluate(async (n) => {
-      const i = eval('patients').findIndex((x: any) => x.nom === n);
-      await eval('ouvrirBilanPosturo')(i, null);
+    await page.evaluate(async (n) => {
+      await eval('ouvrirBilanPosturo')(
+        eval('patients').findIndex((x: any) => x.nom === n),
+        null
+      );
+    }, nom);
+    await page.click('#ptab-9');
+    await page.fill('#po-notes-libres', NOTES);
+    await page.check('#po-notes-rapport');
+    html.posturo = await page.evaluate(async () => {
       await eval('buildRapportPosturo')();
       const f = document.querySelector('#rapport-posturo-body iframe') as HTMLIFrameElement;
-      return f.contentDocument!.documentElement.outerHTML;
-    }, nom);
-    // sport
-    html.sport = await page.evaluate(async (n) => {
-      const i = eval('patients').findIndex((x: any) => x.nom === n);
-      eval('creerBilanSport')(i, 'initial');
-      eval('nav')('pg-rapport');
-      await eval('buildRapport')();
-      await new Promise((r) => setTimeout(r, 2500));
-      return document.getElementById('rpt-body')!.innerHTML;
-    }, nom);
+      return '<!DOCTYPE html>' + f.contentDocument!.documentElement.outerHTML;
+    });
     // ostéo (fonction pure du rapport)
     html.osteo = await page.evaluate((n) => {
       const p = eval('patients').find((x: any) => x.nom === n);
       const prat = eval('praticiens').find((x: any) => x.id == p.pratId);
-      return eval('_osteoRapportHTML')({ os_motif: 'fictif' }, p, prat, {});
+      return (
+        '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>' +
+        eval('_osteoRapportHTML')(
+          { os_notes_libres: 'Notes fictives du praticien', os_notes_rapport: true },
+          p,
+          prat,
+          {}
+        ) +
+        '</body></html>'
+      );
     }, nom);
-
-    // sport : en-tête .rp-hdr de l'aperçu, styles calculés EN DIRECT (la règle est portée par #rpt-body)
-    const sp = await page.evaluate(() => {
-      const hd = document.querySelector('#rpt-body .rp-hdr') as HTMLElement;
-      const pr = document.querySelector(
-        '#rpt-body .rp-hdr .rp-prat strong, #rpt-body .rp-hdr .rp-prat'
-      ) as HTMLElement;
-      return { fond: getComputedStyle(hd).backgroundColor, nom: getComputedStyle(pr).color };
-    });
-    expect(sp.fond).toBe(rgb(COULEURS.sport));
-    expect(sp.nom).toBe(TEXTE.sport);
-    expect(html.sport).toContain('#rpt-body .rp-hdr{background:' + COULEURS.sport + ';');
-    if (dossier) writeFileSync(`${dossier}/bandeau-sport.html`, html.sport);
-
-    for (const [k, c] of Object.entries(COULEURS)) {
-      if (k === 'sport') continue;
-      const h = html[k];
-      expect(h, k).toContain(`.header{background:${c};`);
-      const r = await rendu(page, enveloppe(h));
-      expect(r.fond, `fond ${k}`).toBe(rgb(c));
-      expect(r.nom, `texte ${k}`).toBe(TEXTE[k]);
-      // bandeau seul : la bande de titre n'est pas la couleur choisie
-      if (k !== 'osteo') expect(r.titre, `titre ${k}`).not.toBe(rgb(c));
-      if (dossier) writeFileSync(`${dossier}/bandeau-${k}.html`, enveloppe(h));
-    }
-
-    // 3) le rapport publié au patient reprend la couleur (même HTML)
-    const publie: string = await page.evaluate(() => eval('_portailHtmlRapport')('podopediatrie'));
-    expect(publie).toContain(`.header{background:${COULEURS.podopediatrie};`);
-
-    // 4) modifier le praticien : les 5 couleurs reviennent, ↺ rétablit la couleur d'origine
-    await page.evaluate(() => eval('nav')('pg-praticiens'));
-    await page.evaluate((np) => {
-      const i = eval('praticiens').findIndex((x: any) => x.nom === np);
-      eval('editPraticien')(i);
-    }, nomPrat);
-    for (const [k, c] of Object.entries(COULEURS)) {
-      await expect(page.locator(`#pr-bd-${k}`)).toHaveValue(c);
-    }
-    await page.click('#pr-bd-rz-sport');
-    await expect(page.locator('#pr-bd-sport')).toHaveValue('#c8a96e');
-    await expect(page.locator('#pr-bd-rz-sport')).toBeHidden();
-    await page.click('button:has-text("Modifier le praticien")');
-    const apres: any = await page.evaluate(
-      (n) => eval('praticiens').find((x: any) => x.nom === n)?.couleursBandeau,
-      nomPrat
-    );
-    const attendu = { ...COULEURS } as Record<string, string>;
-    delete attendu.sport;
-    expect(apres).toEqual(attendu);
-    // sport retrouve sa couleur d'origine : plus aucune règle ajoutée
-    const sportApres: string = await page.evaluate(async (n) => {
-      const i = eval('patients').findIndex((x: any) => x.nom === n);
-      eval('creerBilanSport')(i, 'initial');
+    // sport (aperçu #rpt-body, mesuré en direct)
+    await page.evaluate(async (n) => {
+      eval('creerBilanSport')(
+        eval('patients').findIndex((x: any) => x.nom === n),
+        'initial'
+      );
+      eval('nav')('pg-bilan');
+    }, nom);
+    await page.click('#stab-9');
+    await page.fill('[data-field="notes_libres"]', NOTES);
+    await page.check('#sp-notes-rapport');
+    await page.evaluate(async () => {
       eval('nav')('pg-rapport');
       await eval('buildRapport')();
       await new Promise((r) => setTimeout(r, 2500));
-      return document.getElementById('rpt-body')!.innerHTML;
+    });
+    mes.sport = await mesurer(page, 'sport', null);
+    html.sport = await page.evaluate(() => document.getElementById('rpt-body')!.innerHTML);
+
+    for (const b of ['posturo', 'pedicurie', 'podopediatrie', 'osteo']) {
+      mes[b] = await mesurer(page, b, html[b]);
+      if (dossier) writeFileSync(`${dossier}/rapport-${b}.html`, html[b]);
+    }
+    if (dossier) writeFileSync(`${dossier}/rapport-sport.html`, html.sport);
+
+    // 3) vérifications : en-tête blanc, plus de « BILAN », bande, titres
+    const sombre = (c: string) => {
+      const m = /rgb\((\d+), (\d+), (\d+)/.exec(c)!;
+      return (+m[1] + +m[2] + +m[3]) / 3 < 100;
+    };
+    for (const [b, m] of Object.entries(mes) as [string, any][]) {
+      if (b === 'sport') expect(['rgba(0, 0, 0, 0)', BLANC], `entête ${b}`).toContain(m.enteteFond);
+      else expect(m.enteteFond, `entête ${b}`).toBe(BLANC);
+      expect(sombre(m.nomPrat), `nom praticien lisible ${b}`).toBe(true);
+      expect(m.aBilan, `mot BILAN ${b}`).toBe(false);
+      const z = COULEURS[b];
+      if (z.bande && b !== 'osteo') {
+        expect(m.bandeFond, `bande ${b}`).toBe(rgb(z.bande));
+        expect(m.bandeTexte, `texte bande ${b}`).toBe(
+          ['#ffee00', '#a9dfbf'].includes(z.bande) ? NOIR : BLANC
+        );
+      }
+      if (z.bande && b === 'osteo') expect(m.bandeTexte, 'titre ostéo').toBe(rgb(z.bande));
+      expect(m.titreCouleur, `titres ${b}`).toBe(rgb(z.titres));
+      if (b === 'posturo' || b === 'osteo') {
+        expect(m.pastilleFond, `pastille ${b}`).toBe(rgb(z.titres));
+      } else {
+        expect(m.titreTrait, `trait ${b}`).toBe(rgb(z.titres));
+      }
+    }
+    // la bande ne bouge pas quand seul « titres » est réglé (sport : pas de bande du tout)
+    expect(mes.sport.bandeFond).toBeNull();
+
+    // 4) le rapport publié au patient reprend les couleurs ; les notes n'y sont pas
+    await page.evaluate(async (n) => {
+      await eval('selectPatient')(eval('patients').find((x: any) => x.nom === n));
+      eval('nav')('pg-podopediatrie');
     }, nom);
-    expect(sportApres).not.toContain('#rpt-body .rp-hdr{background:');
+    const publie: string = await page.evaluate(() => eval('_portailHtmlRapport')('podopediatrie'));
+    expect(publie).toContain(`.titre-rapport{background:${COULEURS.podopediatrie.bande};}`);
+    expect(publie).not.toContain(NOTES);
+
+    // 5) modifier le praticien : les couleurs reviennent, ↺ rétablit la couleur d'origine
+    await page.evaluate(() => eval('nav')('pg-praticiens'));
+    await page.evaluate((np) => {
+      eval('editPraticien')(eval('praticiens').findIndex((x: any) => x.nom === np));
+    }, nomPrat);
+    for (const [k, zs] of Object.entries(COULEURS)) {
+      for (const [z, c] of Object.entries(zs)) {
+        await expect(page.locator(`#pr-bd-${k}-${z}`)).toHaveValue(c);
+      }
+    }
+    await page.click('#pr-bd-rz-posturo-bande');
+    await expect(page.locator('#pr-bd-posturo-bande')).toHaveValue('#0f766e');
+    await expect(page.locator('#pr-bd-rz-posturo-bande')).toBeHidden();
+    await page.click('button:has-text("Modifier le praticien")');
+    const apres: any = await page.evaluate(
+      (n) => eval('praticiens').find((x: any) => x.nom === n)?.couleursRapport,
+      nomPrat
+    );
+    expect(apres.posturo).toEqual({ titres: COULEURS.posturo.titres });
+    expect(apres.sport).toEqual(COULEURS.sport);
     expect(erreurs).toEqual([]);
   } finally {
     try {
