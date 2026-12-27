@@ -7785,6 +7785,8 @@ function savePraticiens() {
 // 300 px, recompression JPEG si le PNG dépasse ~120 Ko) : taille bornée,
 // pas de risque de saturation localStorage (leçon #35).
 let _pratLogoDataUrl = '';
+// O3g — couleurs de bandeau en cours d'édition dans la fiche praticien (clé absente = couleur d'origine).
+let _pratCouleursBandeau = {};
 
 function _setPratLogoPreview(url) {
   const img = document.getElementById('pr-logo-preview');
@@ -7832,6 +7834,39 @@ function loadPraticienLogo(input) {
   };
   reader.readAsDataURL(file);
   input.value = '';
+}
+
+function _bandeauMajChamps() {
+  Object.keys(BANDEAU_DEFAUTS).forEach(function (k) {
+    const el = document.getElementById('pr-bd-' + k);
+    if (el) el.value = _pratCouleursBandeau[k] || BANDEAU_DEFAUTS[k].toLowerCase();
+    const rz = document.getElementById('pr-bd-rz-' + k);
+    if (rz) rz.style.display = _pratCouleursBandeau[k] ? '' : 'none';
+  });
+}
+function _bandeauChargerFormulaire(couleurs) {
+  _pratCouleursBandeau = {};
+  Object.keys(BANDEAU_DEFAUTS).forEach(function (k) {
+    if (couleurs && _bandeauHexValide(couleurs[k])) _pratCouleursBandeau[k] = couleurs[k].toLowerCase();
+  });
+  _bandeauMajChamps();
+}
+function setBandeauCouleur(bilan, hex) {
+  if (!BANDEAU_DEFAUTS[bilan]) return;
+  if (_bandeauHexValide(hex)) _pratCouleursBandeau[bilan] = hex.toLowerCase();
+  _bandeauMajChamps();
+}
+function resetBandeauCouleur(bilan) {
+  delete _pratCouleursBandeau[bilan];
+  _bandeauMajChamps();
+}
+// Seules les couleurs réellement choisies sont enregistrées (l'absence = couleur d'origine).
+function _bandeauCouleursPourSauvegarde() {
+  const o = {};
+  Object.keys(BANDEAU_DEFAUTS).forEach(function (k) {
+    if (_bandeauHexValide(_pratCouleursBandeau[k])) o[k] = _pratCouleursBandeau[k];
+  });
+  return o;
 }
 
 // ===== Signature et tampon du praticien (imprimés sur les ordonnances) =====
@@ -7884,6 +7919,61 @@ function loadPraticienSignature(input) {
   input.value = '';
 }
 
+// ===== O3g — Couleur du bandeau des rapports, une par type de bilan =====
+// Réglage du praticien (fiche praticien) : pr.couleursBandeau = { sport, posturo, pedicurie,
+// podopediatrie, osteo } en #rrggbb. Absent = couleur d'origine, et _bandeauCss rend '' (le
+// rapport reste strictement identique). Le texte du bandeau (nom, cabinet…) passe en blanc ou en
+// noir selon le meilleur contraste (WCAG). Seul le bandeau change ; le rapport publié au patient
+// est le même HTML, il reprend donc la couleur.
+const BANDEAU_DEFAUTS = {
+  sport: '#c8a96e', // affichage seulement : le rapport sport d'origine a un fond blanc et un filet doré, pas de bandeau
+  posturo: '#0e1f38',
+  pedicurie: '#3a2606',
+  podopediatrie: '#4c0519',
+  osteo: '#0E7C86',
+};
+function _bandeauHexValide(c) {
+  return typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
+}
+function _bandeauCouleurChoisie(prat, bilan) {
+  const c = prat && prat.couleursBandeau && prat.couleursBandeau[bilan];
+  return _bandeauHexValide(c) ? c.toLowerCase() : '';
+}
+function _bandeauLuminance(hex) {
+  const v = [1, 3, 5].map(function (i) {
+    const x = parseInt(hex.substr(i, 2), 16) / 255;
+    return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+}
+function _bandeauTexteSur(hex) {
+  const L = _bandeauLuminance(hex);
+  const contrasteBlanc = 1.05 / (L + 0.05);
+  const contrasteNoir = (L + 0.05) / 0.05;
+  return contrasteBlanc >= contrasteNoir ? '#ffffff' : '#111111';
+}
+function _bandeauCss(prat, bilan) {
+  const c = _bandeauCouleurChoisie(prat, bilan);
+  if (!c) return '';
+  const t = _bandeauTexteSur(c);
+  return '.header{background:' + c + ';color:' + t + ';}.header .prat-info,.header .prat-name{color:' + t + ';}';
+}
+
+// Rapport sport : pas de bandeau d'origine (en-tête blanc + filet doré, classe .rp-hdr, partagée par
+// l'aperçu #rpt-body et l'impression #rpt-print). Si le praticien choisit une couleur, l'en-tête
+// devient un bandeau plein ; sinon rien n'est ajouté. `portee` = sélecteur parent de la règle.
+function _bandeauCssSport(prat, portee) {
+  const c = _bandeauCouleurChoisie(prat, 'sport');
+  if (!c) return '';
+  const t = _bandeauTexteSur(c);
+  const h = portee + ' .rp-hdr';
+  return (
+    h + '{background:' + c + ';color:' + t + ';padding:14px 18px;border-radius:6px;border-bottom:0;' +
+    '-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
+    h + ' .rp-prat,' + h + ' .rp-prat strong,' + h + ' .rp-sub,' + h + ' .rp-logo-wrap>div:last-child{color:' + t + ' !important;}'
+  );
+}
+
 // Bloc HTML du logo praticien pour les headers de rapport ('' si absent).
 // Cadre blanc arrondi aligné sur le lockup Verticy ; dataURL autonome, donc
 // compatible iframes srcdoc (rapports podo/pédicurie, #222).
@@ -7908,10 +7998,12 @@ function createPraticien() {
     siret:document.getElementById('pr-siret').value.trim(), rpps:document.getElementById('pr-rpps').value.trim(), iban:_normaliserIban(document.getElementById('pr-iban').value), bic:_normaliserIban(document.getElementById('pr-bic').value), mentionTva:document.getElementById('pr-mention-tva').value.trim(), // facturation
     logo:_pratLogoDataUrl, // #229-B
     signature:_pratSignatureDataUrl, // signature et tampon (ordonnances)
+    couleursBandeau:_bandeauCouleursPourSauvegarde(), // O3g
   };
   praticiens.push(pr); savePraticiens();
   ['pr-nom','pr-titre','pr-cabinet','pr-tel','pr-adresse','pr-email','pr-siret','pr-rpps','pr-iban','pr-bic','pr-mention-tva'].forEach(id=>{document.getElementById(id).value='';});
   removePraticienLogo(); // #229-B — reset du formulaire
+  _bandeauChargerFormulaire(null); // O3g
   removePraticienSignature();
   renderPratList(); populatePratSelect();
   alert(`✓ Praticien enregistré : ${pr.nom}`);
@@ -10374,6 +10466,7 @@ function editPraticien(i) {
   _setPratLogoPreview(_pratLogoDataUrl);
   _pratSignatureDataUrl = pr.signature || '';
   _setPratSignaturePreview(_pratSignatureDataUrl);
+  _bandeauChargerFormulaire(pr.couleursBandeau); // O3g
   // Changer le bouton en mode édition
   const btn = document.querySelector('#pg-praticiens button[onclick*="createPraticien"]');
   if(btn) {
@@ -10404,6 +10497,7 @@ function saveEditPraticien(i) {
   pr.mentionTva = document.getElementById('pr-mention-tva').value.trim();
   pr.logo = _pratLogoDataUrl; // #229-B — '' si retiré via le bouton ✕
   pr.signature = _pratSignatureDataUrl; // '' si retirée
+  pr.couleursBandeau = _bandeauCouleursPourSauvegarde(); // O3g
   savePatients();
   renderPratList();
   // Remettre le bouton en mode création
@@ -10413,6 +10507,7 @@ function saveEditPraticien(i) {
     const el = document.getElementById(id); if(el) el.value = '';
   });
   removePraticienLogo(); // #229-B — reset du formulaire
+  _bandeauChargerFormulaire(null); // O3g
   removePraticienSignature();
 }
 
@@ -19469,7 +19564,7 @@ async function buildRapportPosturo() {
   const visuals = await _resolvePosturoRapportImages(d);
   const annotatedViews = visuals.annotatedViews;
 
-    let bodyHtml = `<style>\n    *{margin:0;padding:0;box-sizing:border-box;}\n    body{font-family:'Helvetica Neue',Arial,sans-serif;font-size:11px;color:#1f2937;background:#fff;}\n    .rp-page{width:210mm;min-height:297mm;padding:0 0 15mm;margin:0 auto;}\n    @media print{*{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;color-adjust:exact !important;}@page{size:A4;margin:0;}html,body{margin:0;padding:0;width:210mm;}.rp-page{padding:0;width:210mm;margin:0;}.no-print{display:none !important;}.section,.patient-card,.header,.footer{break-inside:avoid;}.img-container,img{break-inside:avoid;page-break-inside:avoid;}.header,.titre-rapport,.patient-card,.section-title,.section-num,.tag,.tag-navy,.tag-ok,.tag-warn,.tag-alert,.footer{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}}\n\n    /* HEADER */\n    .header{background:#0e1f38;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;margin-bottom:0;}\n    .logo{height:50px;object-fit:contain;}\n    .prat-info{text-align:right;font-size:9px;color:rgba(255,255,255,0.5);line-height:1.7;}\n    .prat-name{font-size:12px;font-weight:600;color:#fff;letter-spacing:0.3px;}\n\n    /* BAND */\n    .titre-rapport{background:#1a3a6e;padding:8px 24px;display:flex;justify-content:space-between;align-items:center;margin-bottom:0;}\n    .titre-rapport h1{font-size:9px;font-weight:700;color:rgba(255,255,255,0.5);letter-spacing:2px;text-transform:uppercase;}\n    .titre-rapport .sub{font-size:9px;color:rgba(255,255,255,0.4);letter-spacing:1px;}\n\n    /* PATIENT */\n    .patient-card{background:#f7f8fa;border-bottom:1px solid #eaeaea;padding:16px 24px;display:flex;align-items:center;gap:16px;margin-bottom:0;}\n    .patient-avatar{width:44px;height:44px;border-radius:50%;background:#0e1f38;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;flex-shrink:0;}\n    .patient-name{font-size:16px;font-weight:300;color:#0e1f38;letter-spacing:0.5px;}\n    .patient-details{font-size:10px;color:#6b7280;margin-top:3px;line-height:1.6;}\n    .patient-right{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;}\n    .pt-chip{font-size:9px;padding:2px 8px;border-radius:20px;background:#fff;border:1px solid #d1d5db;color:#374151;font-weight:500;}\n    .pt-chip-alert{background:#fef2f2;border-color:#fca5a5;color:#991b1b;}\n\n    /* METRICS */\n    .patient-metrics{display:flex;gap:8px;flex-shrink:0;}\n    .metric{background:#fff;border:1px solid #eaeaea;border-radius:6px;padding:8px 12px;text-align:center;min-width:52px;}\n    .metric-val{font-size:18px;font-weight:300;color:#0e1f38;line-height:1;}\n    .metric-lbl{font-size:8px;color:#9ca3af;letter-spacing:1px;text-transform:uppercase;margin-top:2px;}\n\n    /* SECTIONS */\n    .section{margin:0;break-inside:avoid;padding:0 24px;}\n    .section-title{display:flex;align-items:center;gap:8px;padding:12px 0 8px;margin-top:16px;border-bottom:2px solid #0e1f38;}\n    .section-num{font-size:8px;font-weight:700;color:#fff;background:#0e1f38;width:18px;height:18px;border-radius:3px;display:flex;align-items:center;justify-content:center;flex-shrink:0;letter-spacing:0.5px;}\n    .section-label{font-size:10px;font-weight:700;color:#0e1f38;letter-spacing:2px;text-transform:uppercase;}\n    .section-line{flex:1;height:1px;background:#eaeaea;}\n    .section-body{padding:0;}\n\n    /* ROWS */\n    .item{display:flex;align-items:baseline;padding:7px 0;border-bottom:1px solid #f3f3f0;}\n    .item:last-child{border-bottom:none;}\n    .item-label{font-size:9px;font-weight:700;color:#9ca3af;min-width:180px;letter-spacing:0.5px;text-transform:uppercase;padding-top:1px;}\n    .item-value{flex:1;font-size:11px;color:#1f2937;line-height:1.4;}\n    .item-value-hl{flex:1;font-size:11px;color:#0e1f38;font-weight:600;line-height:1.4;}\n\n    /* TAGS */\n    .tag{display:inline-block;font-size:8px;padding:2px 7px;border-radius:3px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;margin-right:3px;}\n    .tag-navy{background:#e8edf5;color:#0e1f38;}\n    .tag-ok{background:#ecfdf5;color:#065f46;}\n    .tag-warn{background:#fffbeb;color:#92400e;}\n    .tag-alert{background:#fef2f2;color:#991b1b;}\n\n    /* IMAGES */\n    .img-container{position:relative;text-align:center;}\n    .img-base{max-width:100%;border-radius:4px;}\n    .img-overlay{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;}\n\n    /* FOOTER */\n    .footer{background:#f7f8fa;border-top:2px solid #0e1f38;padding:10px 24px;display:flex;justify-content:space-between;align-items:center;margin-top:20px;}\n    .footer-brand{font-size:8px;font-weight:700;color:#0e1f38;letter-spacing:2px;text-transform:uppercase;}\n    .footer-info{font-size:8px;color:#9ca3af;letter-spacing:0.5px;}\n\n    .btn-print{position:fixed;bottom:20px;right:20px;background:#0e1f38;color:#fff;border:none;padding:10px 20px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700;}\n  </style>`;
+    let bodyHtml = `<style>\n    *{margin:0;padding:0;box-sizing:border-box;}\n    body{font-family:'Helvetica Neue',Arial,sans-serif;font-size:11px;color:#1f2937;background:#fff;}\n    .rp-page{width:210mm;min-height:297mm;padding:0 0 15mm;margin:0 auto;}\n    @media print{*{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;color-adjust:exact !important;}@page{size:A4;margin:0;}html,body{margin:0;padding:0;width:210mm;}.rp-page{padding:0;width:210mm;margin:0;}.no-print{display:none !important;}.section,.patient-card,.header,.footer{break-inside:avoid;}.img-container,img{break-inside:avoid;page-break-inside:avoid;}.header,.titre-rapport,.patient-card,.section-title,.section-num,.tag,.tag-navy,.tag-ok,.tag-warn,.tag-alert,.footer{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}}\n\n    /* HEADER */\n    .header{background:#0e1f38;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;margin-bottom:0;}\n    .logo{height:50px;object-fit:contain;}\n    .prat-info{text-align:right;font-size:9px;color:rgba(255,255,255,0.5);line-height:1.7;}\n    .prat-name{font-size:12px;font-weight:600;color:#fff;letter-spacing:0.3px;}\n\n    /* BAND */\n    .titre-rapport{background:#1a3a6e;padding:8px 24px;display:flex;justify-content:space-between;align-items:center;margin-bottom:0;}\n    .titre-rapport h1{font-size:9px;font-weight:700;color:rgba(255,255,255,0.5);letter-spacing:2px;text-transform:uppercase;}\n    .titre-rapport .sub{font-size:9px;color:rgba(255,255,255,0.4);letter-spacing:1px;}\n\n    /* PATIENT */\n    .patient-card{background:#f7f8fa;border-bottom:1px solid #eaeaea;padding:16px 24px;display:flex;align-items:center;gap:16px;margin-bottom:0;}\n    .patient-avatar{width:44px;height:44px;border-radius:50%;background:#0e1f38;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;flex-shrink:0;}\n    .patient-name{font-size:16px;font-weight:300;color:#0e1f38;letter-spacing:0.5px;}\n    .patient-details{font-size:10px;color:#6b7280;margin-top:3px;line-height:1.6;}\n    .patient-right{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;}\n    .pt-chip{font-size:9px;padding:2px 8px;border-radius:20px;background:#fff;border:1px solid #d1d5db;color:#374151;font-weight:500;}\n    .pt-chip-alert{background:#fef2f2;border-color:#fca5a5;color:#991b1b;}\n\n    /* METRICS */\n    .patient-metrics{display:flex;gap:8px;flex-shrink:0;}\n    .metric{background:#fff;border:1px solid #eaeaea;border-radius:6px;padding:8px 12px;text-align:center;min-width:52px;}\n    .metric-val{font-size:18px;font-weight:300;color:#0e1f38;line-height:1;}\n    .metric-lbl{font-size:8px;color:#9ca3af;letter-spacing:1px;text-transform:uppercase;margin-top:2px;}\n\n    /* SECTIONS */\n    .section{margin:0;break-inside:avoid;padding:0 24px;}\n    .section-title{display:flex;align-items:center;gap:8px;padding:12px 0 8px;margin-top:16px;border-bottom:2px solid #0e1f38;}\n    .section-num{font-size:8px;font-weight:700;color:#fff;background:#0e1f38;width:18px;height:18px;border-radius:3px;display:flex;align-items:center;justify-content:center;flex-shrink:0;letter-spacing:0.5px;}\n    .section-label{font-size:10px;font-weight:700;color:#0e1f38;letter-spacing:2px;text-transform:uppercase;}\n    .section-line{flex:1;height:1px;background:#eaeaea;}\n    .section-body{padding:0;}\n\n    /* ROWS */\n    .item{display:flex;align-items:baseline;padding:7px 0;border-bottom:1px solid #f3f3f0;}\n    .item:last-child{border-bottom:none;}\n    .item-label{font-size:9px;font-weight:700;color:#9ca3af;min-width:180px;letter-spacing:0.5px;text-transform:uppercase;padding-top:1px;}\n    .item-value{flex:1;font-size:11px;color:#1f2937;line-height:1.4;}\n    .item-value-hl{flex:1;font-size:11px;color:#0e1f38;font-weight:600;line-height:1.4;}\n\n    /* TAGS */\n    .tag{display:inline-block;font-size:8px;padding:2px 7px;border-radius:3px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;margin-right:3px;}\n    .tag-navy{background:#e8edf5;color:#0e1f38;}\n    .tag-ok{background:#ecfdf5;color:#065f46;}\n    .tag-warn{background:#fffbeb;color:#92400e;}\n    .tag-alert{background:#fef2f2;color:#991b1b;}\n\n    /* IMAGES */\n    .img-container{position:relative;text-align:center;}\n    .img-base{max-width:100%;border-radius:4px;}\n    .img-overlay{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;}\n\n    /* FOOTER */\n    .footer{background:#f7f8fa;border-top:2px solid #0e1f38;padding:10px 24px;display:flex;justify-content:space-between;align-items:center;margin-top:20px;}\n    .footer-brand{font-size:8px;font-weight:700;color:#0e1f38;letter-spacing:2px;text-transform:uppercase;}\n    .footer-info{font-size:8px;color:#9ca3af;letter-spacing:0.5px;}\n\n    .btn-print{position:fixed;bottom:20px;right:20px;background:#0e1f38;color:#fff;border:none;padding:10px 20px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700;}\n  ${_bandeauCss(prat, 'posturo')}</style>`;
 // #117-posturo — sections texte extraites via la fonction pure partagée avec
   // la comparaison de bilans (cf. _extractPosturoSections plus haut, L11923).
   // Remplace ~350 lignes de logique inline dupliquée par un seul appel : une
@@ -19788,7 +19883,7 @@ function _doBuildRapport(p, d, prat, logo, sections) {
   const initiales = ((p.prenom||'?')[0]+(p.nom||'?')[0]).toUpperCase();
   const age = p.ddn ? Math.floor((Date.now()-new Date(p.ddn))/31557600000) : '';
 
-  let bodyHtml = '<style>\n    *{margin:0;padding:0;box-sizing:border-box;}\n    body{font-family:"Helvetica Neue",Arial,sans-serif;font-size:11px;color:#1f2937;background:#fff;}\n    .rp-page{width:210mm;min-height:297mm;padding:0 0 15mm;margin:0 auto;}\n    @media print{*{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;color-adjust:exact !important;}@page{size:A4;margin:0;}html,body{margin:0;padding:0;width:210mm;}.rp-page{padding:0;width:210mm;margin:0;}.no-print{display:none !important;}.section,.patient-card,.header,.footer{break-inside:avoid;}.img-container,img{break-inside:avoid;page-break-inside:avoid;}.header,.titre-rapport,.patient-card,.section-title,.section-num,.tag,.tag-navy,.tag-ok,.tag-warn,.tag-alert,.footer{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}}\n    .header{background:#0e1f38;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;}\n    .logo{height:80px;object-fit:contain;}\n    .prat-info{text-align:right;font-size:9px;color:rgba(255,255,255,0.5);line-height:1.7;}\n    .prat-name{font-size:12px;font-weight:600;color:#fff;letter-spacing:0.3px;}\n    .titre-rapport{background:#0F766E;padding:8px 24px;display:flex;justify-content:space-between;align-items:center;}\n    .titre-rapport h1{font-size:9px;font-weight:700;color:#fff;letter-spacing:2px;text-transform:uppercase;}\n    .titre-rapport .sub{font-size:9px;color:rgba(255,255,255,0.8);letter-spacing:1px;}\n    .patient-card{background:#f7f8fa;border-bottom:1px solid #eaeaea;padding:16px 24px;display:flex;align-items:center;gap:16px;}\n    .patient-avatar{width:44px;height:44px;border-radius:50%;background:#0e1f38;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;flex-shrink:0;}\n    .patient-name{font-size:16px;font-weight:300;color:#0e1f38;letter-spacing:0.5px;}\n    .patient-details{font-size:10px;color:#6b7280;margin-top:3px;line-height:1.6;}\n    .patient-right{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;}\n    .pt-chip{font-size:9px;padding:2px 8px;border-radius:20px;background:#fff;border:1px solid #d1d5db;color:#374151;font-weight:500;}\n    .pt-chip-alert{background:#fef2f2;border-color:#fca5a5;color:#991b1b;}\n    .patient-metrics{display:flex;gap:8px;flex-shrink:0;}\n    .metric{background:#fff;border:1px solid #eaeaea;border-radius:6px;padding:8px 12px;text-align:center;min-width:52px;}\n    .metric-val{font-size:18px;font-weight:300;color:#0e1f38;line-height:1;}\n    .metric-lbl{font-size:8px;color:#9ca3af;letter-spacing:1px;text-transform:uppercase;margin-top:2px;}\n    .section{margin:0;break-inside:avoid;padding:0 24px;}\n    .section-title{display:flex;align-items:center;gap:8px;padding:12px 0 8px;margin-top:16px;border-bottom:2px solid #0e1f38;}\n    .section-num{font-size:8px;font-weight:700;color:#fff;background:#0e1f38;width:18px;height:18px;border-radius:3px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}\n    .section-label{font-size:10px;font-weight:700;color:#0e1f38;letter-spacing:2px;text-transform:uppercase;}\n    .section-line{flex:1;height:1px;background:#eaeaea;}\n    .section-body{padding:0;}\n    .item{display:flex;align-items:baseline;padding:7px 0;border-bottom:1px solid #f3f3f0;}\n    .item:last-child{border-bottom:none;}\n    .item-label{font-size:9px;font-weight:700;color:#9ca3af;min-width:180px;letter-spacing:0.5px;text-transform:uppercase;}\n    .item-value{flex:1;font-size:11px;color:#1f2937;line-height:1.4;}\n    .item-value-hl{flex:1;font-size:11px;color:#0e1f38;font-weight:600;}\n    .tag{display:inline-block;font-size:8px;padding:2px 7px;border-radius:3px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;margin-right:3px;}\n    .tag-navy{background:#e8edf5;color:#0e1f38;}\n    .tag-ok{background:#ecfdf5;color:#065f46;}\n    .tag-warn{background:#fffbeb;color:#92400e;}\n    .tag-alert{background:#fef2f2;color:#991b1b;}\n    .img-container{position:relative;text-align:center;}\n    .img-base{max-width:100%;border-radius:4px;}\n    .img-overlay{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;}\n    .footer{background:#f7f8fa;border-top:2px solid #0e1f38;padding:10px 24px;display:flex;justify-content:space-between;align-items:center;margin-top:20px;}\n    .footer-brand{font-size:8px;font-weight:700;color:#0e1f38;letter-spacing:2px;text-transform:uppercase;}\n    .footer-info{font-size:8px;color:#9ca3af;letter-spacing:0.5px;}\n    .btn-print{position:fixed;bottom:20px;right:20px;background:#0e1f38;color:#fff;border:none;padding:10px 20px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700;}\n  </style>';
+  let bodyHtml = '<style>\n    *{margin:0;padding:0;box-sizing:border-box;}\n    body{font-family:"Helvetica Neue",Arial,sans-serif;font-size:11px;color:#1f2937;background:#fff;}\n    .rp-page{width:210mm;min-height:297mm;padding:0 0 15mm;margin:0 auto;}\n    @media print{*{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;color-adjust:exact !important;}@page{size:A4;margin:0;}html,body{margin:0;padding:0;width:210mm;}.rp-page{padding:0;width:210mm;margin:0;}.no-print{display:none !important;}.section,.patient-card,.header,.footer{break-inside:avoid;}.img-container,img{break-inside:avoid;page-break-inside:avoid;}.header,.titre-rapport,.patient-card,.section-title,.section-num,.tag,.tag-navy,.tag-ok,.tag-warn,.tag-alert,.footer{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}}\n    .header{background:#0e1f38;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;}\n    .logo{height:80px;object-fit:contain;}\n    .prat-info{text-align:right;font-size:9px;color:rgba(255,255,255,0.5);line-height:1.7;}\n    .prat-name{font-size:12px;font-weight:600;color:#fff;letter-spacing:0.3px;}\n    .titre-rapport{background:#0F766E;padding:8px 24px;display:flex;justify-content:space-between;align-items:center;}\n    .titre-rapport h1{font-size:9px;font-weight:700;color:#fff;letter-spacing:2px;text-transform:uppercase;}\n    .titre-rapport .sub{font-size:9px;color:rgba(255,255,255,0.8);letter-spacing:1px;}\n    .patient-card{background:#f7f8fa;border-bottom:1px solid #eaeaea;padding:16px 24px;display:flex;align-items:center;gap:16px;}\n    .patient-avatar{width:44px;height:44px;border-radius:50%;background:#0e1f38;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;flex-shrink:0;}\n    .patient-name{font-size:16px;font-weight:300;color:#0e1f38;letter-spacing:0.5px;}\n    .patient-details{font-size:10px;color:#6b7280;margin-top:3px;line-height:1.6;}\n    .patient-right{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;}\n    .pt-chip{font-size:9px;padding:2px 8px;border-radius:20px;background:#fff;border:1px solid #d1d5db;color:#374151;font-weight:500;}\n    .pt-chip-alert{background:#fef2f2;border-color:#fca5a5;color:#991b1b;}\n    .patient-metrics{display:flex;gap:8px;flex-shrink:0;}\n    .metric{background:#fff;border:1px solid #eaeaea;border-radius:6px;padding:8px 12px;text-align:center;min-width:52px;}\n    .metric-val{font-size:18px;font-weight:300;color:#0e1f38;line-height:1;}\n    .metric-lbl{font-size:8px;color:#9ca3af;letter-spacing:1px;text-transform:uppercase;margin-top:2px;}\n    .section{margin:0;break-inside:avoid;padding:0 24px;}\n    .section-title{display:flex;align-items:center;gap:8px;padding:12px 0 8px;margin-top:16px;border-bottom:2px solid #0e1f38;}\n    .section-num{font-size:8px;font-weight:700;color:#fff;background:#0e1f38;width:18px;height:18px;border-radius:3px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}\n    .section-label{font-size:10px;font-weight:700;color:#0e1f38;letter-spacing:2px;text-transform:uppercase;}\n    .section-line{flex:1;height:1px;background:#eaeaea;}\n    .section-body{padding:0;}\n    .item{display:flex;align-items:baseline;padding:7px 0;border-bottom:1px solid #f3f3f0;}\n    .item:last-child{border-bottom:none;}\n    .item-label{font-size:9px;font-weight:700;color:#9ca3af;min-width:180px;letter-spacing:0.5px;text-transform:uppercase;}\n    .item-value{flex:1;font-size:11px;color:#1f2937;line-height:1.4;}\n    .item-value-hl{flex:1;font-size:11px;color:#0e1f38;font-weight:600;}\n    .tag{display:inline-block;font-size:8px;padding:2px 7px;border-radius:3px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;margin-right:3px;}\n    .tag-navy{background:#e8edf5;color:#0e1f38;}\n    .tag-ok{background:#ecfdf5;color:#065f46;}\n    .tag-warn{background:#fffbeb;color:#92400e;}\n    .tag-alert{background:#fef2f2;color:#991b1b;}\n    .img-container{position:relative;text-align:center;}\n    .img-base{max-width:100%;border-radius:4px;}\n    .img-overlay{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;}\n    .footer{background:#f7f8fa;border-top:2px solid #0e1f38;padding:10px 24px;display:flex;justify-content:space-between;align-items:center;margin-top:20px;}\n    .footer-brand{font-size:8px;font-weight:700;color:#0e1f38;letter-spacing:2px;text-transform:uppercase;}\n    .footer-info{font-size:8px;color:#9ca3af;letter-spacing:0.5px;}\n    .btn-print{position:fixed;bottom:20px;right:20px;background:#0e1f38;color:#fff;border:none;padding:10px 20px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700;}\n  ' + _bandeauCss(prat, 'posturo') + '</style>';
 
   // HEADER
   // Wordmark absolu — iframe about:blank ne peut pas résoudre une src relative,
@@ -20027,6 +20122,7 @@ async function buildRapport() {
       const bodyFallback = '<p style="color:#888;text-align:center;padding:20px;">Aucune mesure enregistrée pour ce patient.</p>';
       const wrappedHTML = `
         <div style="background:#fff;color:#111;font-family:'DM Sans',sans-serif;font-size:12px;padding:20px 28px;line-height:1.5;border-radius:8px;">
+          ${_bandeauCssSport(prat, '#rpt-body') ? '<style>' + _bandeauCssSport(prat, '#rpt-body') + '</style>' : ''}
           <div class="rp-hdr">
             <div class="rp-logo-wrap" style="display:flex;align-items:center;gap:12px;">
               <div style="background:#fff;border-radius:8px;padding:10px 16px;display:flex;flex-direction:column;align-items:center;gap:6px;">
@@ -20577,6 +20673,9 @@ async function printReport() {
       // (source unique commune avec buildRapport, parité visuelle garantie).
       const { pratHTML, patientHTML, bodyHTML } = _buildSportRapportContentHTML(p, prat, composites, annotatedViews, statuses, m3d);
       document.getElementById('rp-prat-block').innerHTML = pratHTML;
+      // O3g — couleur de bandeau choisie par le praticien pour le rapport sport ('' = d'origine).
+      const _stBandeau = document.getElementById('rp-bandeau-sport') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'rp-bandeau-sport' }));
+      _stBandeau.textContent = _bandeauCssSport(prat, '#rpt-print');
       // #229-B — logo du cabinet au centre du header print.
       const rpLogo = document.getElementById('rp-prat-logo');
       if (rpLogo) {
@@ -24671,6 +24770,7 @@ function buildPedicurieRapportHTML(){
     + '.footer{background:#fdf6ec;border-top:2px solid #b7740a;padding:10px 24px;display:flex;justify-content:space-between;align-items:center;margin-top:16px;}'
     + '.footer-brand{font-size:8px;font-weight:700;color:#b7740a;letter-spacing:2px;text-transform:uppercase;}'
     + '.footer-info{font-size:8px;color:#9ca3af;letter-spacing:0.5px;}'
+    + _bandeauCss(prat, 'pedicurie')
     + '</style>';
   return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Bilan de Pédicurie</title>' + css + '</head><body style="margin:0;padding:0;">'
     + '<div class="rp-page">'
@@ -25441,6 +25541,7 @@ async function buildPodopediatrieRapportHTML() {
     + '.footer{background:#fff5f7;border-top:2px solid #9f1239;padding:10px 24px;display:flex;justify-content:space-between;align-items:center;margin-top:16px;}'
     + '.footer-brand{font-size:8px;font-weight:700;color:#9f1239;letter-spacing:2px;text-transform:uppercase;}'
     + '.footer-info{font-size:8px;color:#9ca3af;letter-spacing:0.5px;}'
+    + _bandeauCss(prat, 'podopediatrie')
     + '</style>';
   return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Bilan de Podopédiatrie</title>' + css + '</head><body style="margin:0;padding:0;">'
     + '<div class="rp-page">'
