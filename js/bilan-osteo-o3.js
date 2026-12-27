@@ -208,7 +208,7 @@ function _osteoMajSynthese(d) {
   if (rappel) {
     if (d['os_decision'] === 'orienter') {
       rappel.innerHTML =
-        '<div class="osteo-bandeau attention">Orientation médicale : un courrier au médecin sera généré (lot O4).</div>';
+        '<div class="osteo-bandeau attention">Orientation médicale : vous pouvez préparer un courrier au médecin. <button type="button" class="osteo-retour" onclick="_osteoCourrierOuvrir()">✉️ Courrier au médecin</button></div>';
     } else if (d['os_decision'] === 'urgence') {
       rappel.innerHTML =
         '<div class="osteo-bandeau rouge">Urgence : orienter immédiatement vers les soins appropriés.</div>';

@@ -810,11 +810,23 @@
   <div style="position:sticky;top:0;z-index:100;background:#fff;padding:10px 20px;border-bottom:1px solid #ddd;display:flex;align-items:center;justify-content:space-between;">
     <button onclick="nav('pg-osteo')" style="background:none;border:none;color:#888;font-size:13px;cursor:pointer;">← Bilan</button>
     <span style="font-weight:700;color:var(--osteo-encre);">📄 Rapport ostéopathique</span>
-    <div style="display:flex;gap:6px;"><button onclick="printRapportOsteo()" class="no-print" style="background:var(--osteo-encre);color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:700;">🖨️ Imprimer / PDF</button></div>
+    <div style="display:flex;gap:6px;"><button onclick="_osteoCourrierOuvrir()" class="no-print" style="background:#fff;color:var(--osteo-encre);border:1px solid var(--osteo-encre);padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:700;">✉️ Courrier au médecin</button><button onclick="printRapportOsteo()" class="no-print" style="background:var(--osteo-encre);color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:700;">🖨️ Imprimer / PDF</button></div>
   </div>
   <div id="rapport-osteo-body" style="padding:20px;max-width:860px;margin:0 auto;">
     <div style="text-align:center;color:#888;padding:40px;">Chargement...</div>
   </div>
+</div>
+
+<!-- ══ COURRIER AU MÉDECIN OSTÉOPATHIE (O4b) ══ -->
+
+<div class="page page-claire" id="pg-courrier-osteo" style="padding:0;background:#fff;">
+  <div style="position:sticky;top:0;z-index:100;background:#fff;padding:10px 20px;border-bottom:1px solid #ddd;display:flex;align-items:center;justify-content:space-between;">
+    <button onclick="nav('pg-osteo')" style="background:none;border:none;color:#888;font-size:13px;cursor:pointer;">← Bilan</button>
+    <span style="font-weight:700;color:var(--osteo-encre);">✉️ Courrier au médecin</span>
+    <div style="display:flex;gap:6px;"><button onclick="printCourrierOsteo()" class="no-print" style="background:var(--osteo-encre);color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:700;">🖨️ Imprimer / PDF</button></div>
+  </div>
+  <div style="padding:14px 20px 0;max-width:860px;margin:0 auto;" id="courrier-osteo-form"></div>
+  <div id="courrier-osteo-body" style="padding:10px 20px 20px;max-width:860px;margin:0 auto;"></div>
 </div>
 
 <!-- ══ PRATICIENS ══ -->
@@ -6089,6 +6101,7 @@
 <script src="js/bilan-osteo-examen.js"></script>
 <script src="js/bilan-osteo-o3.js"></script>
 <script src="js/bilan-osteo-rapport.js"></script>
+<script src="js/bilan-osteo-courrier.js"></script>
 <script src="js/storage.js"></script>
 <script src="js/admin.js"></script>
 

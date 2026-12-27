@@ -5099,7 +5099,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v389';
+const APP_BUILD = 'v390';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -5844,7 +5844,7 @@ function nav(id) {
     // un rapport ne déclenche JAMAIS de sauvegarde (CLAUDE.md) ; la saisie et le
     // dessin restent persistés par l'autosave qu'ils ont programmé. Toute autre
     // destination garde capture + sauvegarde (#116).
-    const _versRapport = id === 'pg-rapport' || id === 'pg-rapport-posturo' || id === 'pg-rapport-osteo';
+    const _versRapport = id === 'pg-rapport' || id === 'pg-rapport-posturo' || id === 'pg-rapport-osteo' || id === 'pg-courrier-osteo';
     if (_versRapport && _leavingId === 'pg-bilan') _capturerBilanSportEnMemoire();
     else if (_versRapport && _leavingId === 'pg-bilan-posturo') _capturerBilanPosturoEnMemoire();
     else if (_leavingId === 'pg-bilan' && typeof saveBilanSilent === 'function') saveBilanSilent();
