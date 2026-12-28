@@ -66,7 +66,7 @@ const lettre = (ctx, o, src) => {
   );
 };
 
-describe('O4d courrier à un confrère (sport)', () => {
+describe('O4d courrier à un confrère (sport, posturo, pédicurie, podopédiatrie)', () => {
   it('cases par défaut : photos, images et notes décochées, le reste coché', () => {
     const { ctx } = monter();
     const def = (t, h) =>
@@ -134,6 +134,11 @@ describe('O4d courrier à un confrère (sport)', () => {
     expect(lire('index.html')).toContain('<script src="js/courrier-confrere.js"></script>');
     expect(lire('service-worker.js')).toContain("'./js/courrier-confrere.js'");
     expect(lire('eslint.config.js')).toContain("'js/courrier-confrere.js'");
-    expect(SRC_CC).toContain("_ccOuvrir('sport')");
+    // un bouton par bilan, posé à côté de « Envoyer un mail » (index.html reste inchangé)
+    for (const m of ['sport', 'posturo', 'pedicurie', 'podopediatrie']) {
+      expect(SRC_CC).toContain(m + ': {');
+    }
+    expect(SRC_CC).toContain('data-cc-bouton');
+    expect(SRC_CC).toContain('"_ccOuvrir(\'" + m + "\')"');
   });
 });

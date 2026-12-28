@@ -1,6 +1,6 @@
-/* global currentPatient, praticiens, nav, _accessPermetImpression, showAccessRestrictedModal, _portailHtmlRapportBrut */
+/* global currentPatient, praticiens, nav, _accessPermetImpression, showAccessRestrictedModal, _portailHtmlRapportBrut, showPedicurieSection, showPodopediatrieSection, _pedLireNotes, _podoLireNotes */
 /* global OSTEO_COURRIER_DEST, OSTEO_COURRIER_URGENCES, _ocDest -- js/bilan-osteo-courrier.js */
-/* exported _ccOuvrir, _ccMaj, _ccDest, printCourrierConfrere, _ccLettreHTML, _ccDecouper, _ccCaseParDefaut */
+/* exported _ccOuvrir, _ccMaj, _ccDest, printCourrierConfrere, _ccLettreHTML, _ccDecouper, _ccCaseParDefaut, _ccRetour */
 // ============================================================================
 // Courrier à un confrère — bilans NON ostéo (lot O4d, démarré par le bilan SPORT).
 // Principe : le courrier reprend le rapport déjà affiché ; chaque SECTION du rapport devient une
@@ -16,11 +16,57 @@ const CC_MODULES = {
   sport: {
     libelle: 'Bilan podologique du sportif',
     consult: 'en consultation de podologie du sport',
-    rapport: 'pg-rapport',
+    nature: 'podologique fonctionnel',
+    mode: 'titres',
+    cssApp: true,
     cssId: 'rpt-body',
     encre: 'var(--sport-btn)',
+    retour: () => nav('pg-rapport'),
+    bouton: '#pg-rapport button[onclick="envoyerRapportMail()"]',
     // Notes libres du praticien : reprises même si « Inclure dans le rapport » est décochée.
     notes: (p) => String((p && p.bilanData && p.bilanData.notes_libres) || '').trim(),
+  },
+  posturo: {
+    libelle: 'Bilan postural',
+    consult: 'en consultation de posturologie',
+    nature: 'postural fonctionnel',
+    mode: 'sections',
+    encre: 'var(--posturo-encre)',
+    retour: () => nav('pg-rapport-posturo'),
+    bouton: '#pg-rapport-posturo button[onclick="envoyerRapportMail()"]',
+    notes: (p) => String((p && p.bilanDataPosturo && p.bilanDataPosturo.notesLibres) || '').trim(),
+  },
+  pedicurie: {
+    libelle: 'Bilan de pédicurie',
+    consult: 'en consultation de pédicurie-podologie',
+    nature: 'podologique fonctionnel',
+    mode: 'enveloppes',
+    encre: 'var(--pedicurie-encre)',
+    retour: () => {
+      nav('pg-pedicurie');
+      if (typeof showPedicurieSection === 'function') showPedicurieSection(11);
+    },
+    bouton: '#pdsec-11 button[onclick="envoyerRapportMail()"]',
+    notes: () =>
+      typeof _pedLireNotes === 'function'
+        ? String(_pedLireNotes().ped_notes_libres || '').trim()
+        : '',
+  },
+  podopediatrie: {
+    libelle: 'Bilan de podopédiatrie',
+    consult: 'en consultation de podopédiatrie',
+    nature: 'podologique fonctionnel',
+    mode: 'enveloppes',
+    encre: 'var(--podo-encre)',
+    retour: () => {
+      nav('pg-podopediatrie');
+      if (typeof showPodopediatrieSection === 'function') showPodopediatrieSection(12);
+    },
+    bouton: '#pdpsec-12 button[onclick="envoyerRapportMail()"]',
+    notes: () =>
+      typeof _podoLireNotes === 'function'
+        ? String(_podoLireNotes().podo_notes_libres || '').trim()
+        : '',
   },
 };
 
@@ -47,14 +93,16 @@ function _ccCaseParDefaut(titre, html) {
 // en majuscules souligné, comme le rapport sport) + les éléments qui le suivent jusqu'au titre
 // suivant. Ce qui précède le premier titre (en-tête, fiche patient) n'est pas une section.
 // Retourne { styles:[texte CSS], entete:'<div class="rp-hdr">…', blocs:[{id,titre,html,defaut}] }.
-function _ccDecouper(doc) {
+function _ccDecouper(doc, mode) {
+  if (mode === 'sections') return _ccDecouperSections(doc);
+  if (mode === 'enveloppes') return _ccDecouperEnveloppes(doc);
   const SEL_TITRE =
     '.rp-section-title, div[style*="text-transform:uppercase"][style*="border-bottom"]';
   const estTitre = (el) => el.nodeType === 1 && el.matches && el.matches(SEL_TITRE);
   const contientTitre = (el) =>
     el.nodeType === 1 && (estTitre(el) || (el.querySelector && el.querySelector(SEL_TITRE)));
   const styles = Array.from(doc.querySelectorAll('style')).map((s) => s.textContent || '');
-  const hdr = doc.querySelector('.rp-hdr');
+  const hdr = doc.querySelector('.rp-hdr, .header');
   const blocs = [];
   doc.querySelectorAll(SEL_TITRE).forEach((titre) => {
     // un titre qui en contient d'autres (ou englobe une section entière) n'est pas une section
@@ -108,6 +156,92 @@ function _ccCssApp() {
   return css;
 }
 
+const _CC_SEL_TITRE =
+  '.rp-section-title, div[style*="text-transform:uppercase"][style*="border-bottom"]';
+
+function _ccTexte(html) {
+  return String(html || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function _ccBase(doc) {
+  const hdr = doc.querySelector('.rp-hdr, .header');
+  return {
+    styles: Array.from(doc.querySelectorAll('style')).map((s) => s.textContent || ''),
+    entete: hdr ? hdr.outerHTML : '',
+    blocs: [],
+  };
+}
+
+function _ccAjouter(res, titre, html) {
+  res.blocs.push({
+    id: 's' + res.blocs.length,
+    titre: titre || 'Section ' + (res.blocs.length + 1),
+    html: html,
+    defaut: _ccCaseParDefaut(titre, html),
+  });
+}
+
+// Rapport posturo : chaque `.section` (titre `.section-label` + `.section-body`) est une section.
+function _ccDecouperSections(doc) {
+  const res = _ccBase(doc);
+  doc.querySelectorAll('.section').forEach((sec) => {
+    const corps = sec.querySelector('.section-body');
+    const html = sec.outerHTML;
+    if (
+      !corps ||
+      (!_ccTexte(corps.innerHTML) && !/<(img|svg|canvas|table)[\s>]/i.test(corps.innerHTML))
+    )
+      return;
+    const lib = sec.querySelector('.section-label');
+    _ccAjouter(res, (lib ? lib.textContent : '').replace(/\s+/g, ' ').trim(), html);
+  });
+  return res;
+}
+
+// Rapports pédicurie / podopédiatrie : chaque titre est dans une enveloppe propre (`<div><div
+// titre/>…</div>`) ; les blocs insérés entre deux enveloppes (galeries de photos…) suivent l'enveloppe
+// qui les précède.
+function _ccDecouperEnveloppes(doc) {
+  const res = _ccBase(doc);
+  const titres = Array.from(doc.querySelectorAll(_CC_SEL_TITRE)).filter(
+    (t) => !t.querySelector(_CC_SEL_TITRE)
+  );
+  const unites = [];
+  titres.forEach((t) => {
+    const par = t.parentElement;
+    const u = par && par !== doc.body && par.querySelectorAll(_CC_SEL_TITRE).length === 1 ? par : t;
+    if (unites.indexOf(u) === -1) unites.push(u);
+  });
+  unites.forEach((u) => {
+    const titre = u.querySelector(_CC_SEL_TITRE) || u;
+    let html = u.outerHTML;
+    if (u === titre) {
+      // titre sans enveloppe : on prend les éléments qui le suivent jusqu'au titre suivant
+      const morceaux = [html];
+      let n = u.nextElementSibling;
+      while (n && unites.indexOf(n) === -1 && !n.querySelector(_CC_SEL_TITRE)) {
+        morceaux.push(n.outerHTML);
+        n = n.nextElementSibling;
+      }
+      html = morceaux.join('');
+    } else {
+      // blocs sans titre qui suivent l'enveloppe (dans le même parent)
+      let n = u.nextElementSibling;
+      while (n && unites.indexOf(n) === -1 && !n.querySelector(_CC_SEL_TITRE)) {
+        html += n.outerHTML;
+        n = n.nextElementSibling;
+      }
+    }
+    const contenu = html.replace(titre.outerHTML, '');
+    if (!_ccTexte(contenu) && !/<(img|svg|canvas|table)[\s>]/i.test(contenu)) return;
+    _ccAjouter(res, (titre.textContent || '').replace(/\s+/g, ' ').trim(), html);
+  });
+  return res;
+}
+
 function _ccEsc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;')
@@ -145,9 +279,9 @@ function _ccLettreHTML(cfg, p, prat, src, opts) {
       '</div>';
 
   let h =
-    '<div id="' +
-    _ccEsc(cfg.cssId) +
-    '"><style>' +
+    '<div' +
+    (cfg.cssId ? ' id="' + _ccEsc(cfg.cssId) + '"' : '') +
+    '><style>' +
     (opts.cssApp || '') +
     '\n' +
     src.styles.join('\n') +
@@ -187,13 +321,27 @@ function _ccLettreHTML(cfg, p, prat, src, opts) {
       '</div>';
   if (urg && urg[0]) h += '<div style="margin-top:6px;"><b>' + _ccEsc(urg[1]) + '.</b></div>';
   h +=
-    '<div style="margin-top:6px;font-size:11px;color:#555;">Mon bilan est un bilan podologique fonctionnel ; il ne constitue pas un diagnostic médical.</div></div>';
+    '<div style="margin-top:6px;font-size:11px;color:#555;">Mon bilan est un bilan ' +
+    _ccEsc(cfg.nature || 'fonctionnel') +
+    ' ; il ne constitue pas un diagnostic médical.</div></div>';
 
-  src.blocs
-    .filter((b) => ids.indexOf(b.id) !== -1)
-    .forEach((b) => {
-      h += '<div class="rp-section" style="margin:12px 0;">' + b.html + '</div>';
-    });
+  // `.rp-body` : la numérotation des titres (compteur CSS) repart de 01 et suit les sections gardées.
+  // `.section-num` (posturo) est écrit en dur dans le rapport : renuméroté ici dans l'ordre.
+  const retenus = src.blocs.filter((b) => ids.indexOf(b.id) !== -1);
+  h += '<div class="rp-body">';
+  retenus.forEach((b, k) => {
+    const corps =
+      cfg.mode === 'sections'
+        ? b.html.replace(/(class="section-num">)[^<]*/, '$1' + (k + 1))
+        : b.html;
+    h +=
+      (cfg.mode === 'titres'
+        ? '<div class="rp-section" style="margin:12px 0;">'
+        : '<div style="margin:12px 0;">') +
+      corps +
+      '</div>';
+  });
+  h += '</div>';
 
   h +=
     '<div style="margin:16px 0;"><div>Je vous remercie de bien vouloir ' +
@@ -290,9 +438,7 @@ function _ccAssurerPage(cfg) {
   }
   page.innerHTML =
     '<div style="position:sticky;top:0;z-index:100;background:#fff;padding:10px 20px;border-bottom:1px solid #ddd;display:flex;align-items:center;justify-content:space-between;">' +
-    '<button onclick="nav(\'' +
-    cfg.rapport +
-    '\')" style="background:none;border:none;color:#888;font-size:13px;cursor:pointer;">← Rapport</button>' +
+    '<button onclick="_ccRetour()" style="background:none;border:none;color:#888;font-size:13px;cursor:pointer;">← Rapport</button>' +
     '<span style="font-weight:700;color:' +
     cfg.encre +
     ';">✉️ Courrier à un confrère</span>' +
@@ -323,7 +469,7 @@ async function _ccOuvrir(module) {
     return;
   }
   const doc = new DOMParser().parseFromString(brut, 'text/html');
-  const src = _ccDecouper(doc);
+  const src = _ccDecouper(doc, cfg.mode);
   if (!src.blocs.length) {
     alert('Le rapport ne contient encore aucune section à transmettre.');
     return;
@@ -352,7 +498,7 @@ async function _ccOuvrir(module) {
     p: p,
     prat: prat,
     src: src,
-    cssApp: _ccCssApp(),
+    cssApp: cfg.cssApp ? _ccCssApp() : '',
     medecinFiche: p.medecinTraitant || '',
   };
   nav('pg-courrier-confrere');
@@ -401,6 +547,11 @@ async function _ccOuvrir(module) {
   _ccMaj();
 }
 
+function _ccRetour() {
+  const cfg = _ccCtx && _ccCtx.cfg;
+  if (cfg && cfg.retour) cfg.retour();
+}
+
 function printCourrierConfrere() {
   if (typeof _accessPermetImpression === 'function' && !_accessPermetImpression()) {
     showAccessRestrictedModal('export_pdf');
@@ -421,18 +572,25 @@ function printCourrierConfrere() {
   }
 }
 
-// Bouton « ✉️ Courrier à un confrère » ajouté à côté de « Envoyer un mail » du rapport sport
-// (aucune balise ajoutée à index.html : structure figée par les tests #268).
+// Bouton « ✉️ Courrier à un confrère » ajouté à côté de « Envoyer un mail » du rapport de chaque
+// bilan (aucune balise ajoutée à index.html : structure figée par les tests #268).
 function _ccInstallerBoutons() {
-  const cible = document.querySelector('#pg-rapport button[onclick="envoyerRapportMail()"]');
-  if (!cible || cible.parentNode.querySelector('[data-cc-bouton="sport"]')) return;
-  const b = document.createElement('button');
-  b.className = 'btn no-print';
-  b.setAttribute('data-cc-bouton', 'sport');
-  b.setAttribute('onclick', "_ccOuvrir('sport')");
-  b.style.cssText =
-    'background:transparent;color:var(--sport-btn);border:1px solid var(--sport-btn);';
-  b.textContent = '✉️ Courrier à un confrère';
-  cible.parentNode.insertBefore(b, cible);
+  Object.keys(CC_MODULES).forEach((m) => {
+    const cfg = CC_MODULES[m];
+    const cible = document.querySelector(cfg.bouton);
+    if (!cible || cible.parentNode.querySelector('[data-cc-bouton="' + m + '"]')) return;
+    const b = document.createElement('button');
+    b.className = 'btn no-print';
+    b.setAttribute('data-cc-bouton', m);
+    b.setAttribute('onclick', "_ccOuvrir('" + m + "')");
+    b.style.cssText =
+      'background:transparent;color:' +
+      cfg.encre +
+      ';border:1px solid ' +
+      cfg.encre +
+      ';font-size:12px;padding:7px 14px;border-radius:6px;cursor:pointer;font-weight:600;';
+    b.textContent = '✉️ Courrier à un confrère';
+    cible.parentNode.insertBefore(b, cible);
+  });
 }
 document.addEventListener('DOMContentLoaded', _ccInstallerBoutons);
