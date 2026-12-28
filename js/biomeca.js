@@ -5099,7 +5099,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v393';
+const APP_BUILD = 'v394';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -35012,6 +35012,22 @@ function _htmlPartsLigne(l, regime) {
     : 'Non remboursé par la Sécurité sociale';
   return '<div style="font-size:11px;color:var(--mut);">' + _escHtml(txt) + '</div>';
 }
+// État de règlement d'une FACTURE émise, bien visible à l'écran, au PDF et à l'impression (couleurs en dur :
+// l'iframe d'impression n'hérite pas du thème). Réglée = tampon rouge incliné « ACQUITTÉE » (date + mode) ;
+// non réglée = bandeau orange. Rien sur un devis ni sur l'aperçu d'un brouillon. Pas d'échéance en base : aucune date limite affichée.
+function _htmlEtatReglement(d, apercu) {
+  if (apercu || !d || d.type !== 'facture') return '';
+  const exact = '-webkit-print-color-adjust:exact;print-color-adjust:exact;';
+  if (d.paiement_mode) {
+    const detail = (d.paiement_date ? 'le ' + _dateFr(d.paiement_date) + ' — ' : '') + (MODES_PAIEMENT[d.paiement_mode] || d.paiement_mode);
+    return '<div class="doc-etat-reglement" data-etat="acquittee" style="display:flex;justify-content:flex-end;margin:10px 8px 16px 0;">' +
+      '<div style="' + exact + 'transform:rotate(-6deg);border:3px solid #b91c1c;border-radius:8px;color:#b91c1c;padding:4px 14px;text-align:center;font-weight:800;line-height:1.2;">' +
+      '<div style="font-size:22px;letter-spacing:2px;">ACQUITTÉE</div>' +
+      '<div style="font-size:11px;font-weight:700;">' + _escHtml(detail) + '</div></div></div>';
+  }
+  return '<div class="doc-etat-reglement" data-etat="non-reglee" style="' + exact + 'margin:0 0 10px;padding:8px 12px;border-radius:8px;background:#fff1dc;border:2px solid #d97706;color:#7c2d12;font-size:14px;font-weight:800;">' +
+    '⚠️ NON RÉGLÉE — cette facture n’a pas encore été acquittée.</div>';
+}
 // Corps du document (en-tête, patient, actes, totaux, mentions, remboursement ; la carte reste
 // OUVERTE, l'appelant ajoute ses actions puis la ferme) : le MÊME code
 // pour le document émis et pour l'aperçu du brouillon, afin que l'aperçu soit fidèle.
@@ -35042,6 +35058,7 @@ function _htmlCorpsDocument(d, apercu) {
   const valideHtml = apercu ? 'Valable 90 jours à partir de l\'émission' : 'Valable jusqu\'au ' + _escHtml(_dateFr(d.valide_jusqu_au));
   let h = '<div class="card" id="' + (apercu ? 'doc-apercu' : 'doc-vue') + '" style="padding:16px;">' +
     (apercu ? '<div style="margin:-4px -4px 12px;padding:8px 12px;border-radius:8px;background:rgba(217,119,6,0.12);border:1px solid rgba(217,119,6,0.45);font-size:12px;font-weight:700;">APERÇU — brouillon non émis : rien n\'est encore numéroté ni figé.</div>' : '') +
+    _htmlEtatReglement(d, apercu) +
     '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">' +
       '<div style="font-size:12px;"><div style="font-weight:700;font-size:14px;">' + _escHtml(e.nom) + '</div>' +
         bloc('', e.titre) + bloc('', e.cabinet) + bloc('', e.adresse) + bloc('Tél. ', e.tel) + bloc('', e.email) +

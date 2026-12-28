@@ -63,8 +63,10 @@ const NOMS = [
   'enregistrerReglementDocument',
   'creerFactureDepuisDevis',
   'ouvrirDocumentsPatient',
+  '_htmlEtatReglement',
   '_htmlCorpsDocument',
   '_htmlDocumentEmis',
+  '_htmlPageImpressionLot',
   '_htmlApercuDocument',
   '_htmlPageImpressionDocument',
   '_accessPermetCreationDocument',
@@ -1143,6 +1145,39 @@ describe("impression d'un document émis (facture ou devis)", () => {
     for (const v of ['--bord', '--mut', '--txt']) expect(h).toContain(v + ':');
     // une seule carte, bien fermée
     expect((h.match(/<div/g) || []).length).toBe((h.match(/<\/div>/g) || []).length);
+  });
+  it("état de règlement : facture réglée = tampon rouge « ACQUITTÉE » (date + mode) à l'écran, au PDF et en lot", () => {
+    const d = emis({ paiement_mode: 'carte', paiement_date: '2027-01-12' });
+    for (const h of [
+      f0()._htmlDocumentEmis(d),
+      f0()._htmlPageImpressionDocument(d),
+      f0()._htmlPageImpressionLot([d], 'Lot'),
+    ]) {
+      expect(h).toContain('data-etat="acquittee"');
+      expect(h).toContain('ACQUITTÉE');
+      expect(h).toContain('le 12/01/2027 — Carte bancaire');
+      expect(h).toContain('#b91c1c');
+      expect(h).toContain('print-color-adjust:exact');
+      expect(h).not.toContain('data-etat="non-reglee"');
+    }
+  });
+  it('état de règlement : facture non réglée = bandeau orange « NON RÉGLÉE » partout, jamais de tampon rouge', () => {
+    const d = emis();
+    for (const h of [f0()._htmlDocumentEmis(d), f0()._htmlPageImpressionDocument(d)]) {
+      expect(h).toContain('data-etat="non-reglee"');
+      expect(h).toContain('NON RÉGLÉE');
+      expect(h).not.toContain('ACQUITTÉE');
+    }
+  });
+  it("état de règlement : aucun bandeau ni tampon sur un devis ni sur l'aperçu d'un brouillon", () => {
+    const dev = emis({ type: 'devis', numero: 'D-2026-0002', paiement_mode: 'carte' });
+    expect(f0()._htmlPageImpressionDocument(dev)).not.toMatch(/data-etat|ACQUITTÉE|NON RÉGLÉE/);
+    expect(f0()._htmlCorpsDocument(emis(), true)).not.toMatch(/data-etat|ACQUITTÉE|NON RÉGLÉE/);
+  });
+  it('état de règlement : mode inconnu et date absente restent lisibles', () => {
+    const h = f0()._htmlEtatReglement(emis({ paiement_mode: 'carte' }), false);
+    expect(h).toContain('Carte bancaire');
+    expect(h).not.toContain('le undefined');
   });
   it('titre du devis ; titre échappé', () => {
     expect(
