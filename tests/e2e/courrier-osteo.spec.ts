@@ -28,6 +28,20 @@ test('courrier au médecin : blocs, exclusions, aperçu modifiable, PDF', async 
   });
   await expect(page.locator('#pg-courrier-osteo')).toBeVisible();
   await expect(page.locator('#oc-medecin')).toHaveValue('Martin Dupont');
+  // Destinataire non médecin : liste fixe + « Autre » avec profession libre ; nom non repris.
+  await page.selectOption('#oc-dest', 'kine');
+  await expect(page.locator('#oc-prof-libre')).toBeHidden();
+  await expect(page.locator('#oc-medecin')).toHaveValue('');
+  await page.fill('#oc-medecin', 'Paul Durand');
+  const cadre0 = page.frameLocator('#courrier-osteo-body iframe');
+  await expect(cadre0.locator('body')).toContainText('Paul Durand, masseur-kinésithérapeute');
+  await expect(cadre0.locator('body')).toContainText('avis spécialisé est utile');
+  await page.selectOption('#oc-dest', 'autre');
+  await expect(page.locator('#oc-prof-libre')).toBeVisible();
+  await page.fill('#oc-prof-libre', 'ostéopathe animalier');
+  await expect(cadre0.locator('body')).toContainText('Paul Durand, ostéopathe animalier');
+  await page.selectOption('#oc-dest', 'medecin');
+  await page.fill('#oc-medecin', 'Martin Dupont');
   const cadre = page.frameLocator('#courrier-osteo-body iframe');
   await expect(cadre.locator('body')).toContainText('MOTIFVISIBLE');
   await expect(cadre.locator('body')).toContainText('Antécédent de cancer');

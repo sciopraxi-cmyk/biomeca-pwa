@@ -2,7 +2,7 @@
 /* global OSTEO_DRAPEAUX_ROUGES, OSTEO_TR_MAX -- js/bilan-osteo*.js */
 /* global _osteoDrapeauxRouges, _osteoTrNbVisibles, _osteoTrSeanceRenseignee, _osteoRapportCapture -- js/bilan-osteo*.js */
 /* global OSTEO_RAPPORT_CSS, _orDate, _orNonVide, _orVal, _orL, _orListe, _orSous, _orCat, _orSecExamen, _orSecTraitement, _byScioHtml -- js/bilan-osteo-rapport.js */
-/* exported _osteoCourrierHTML, _osteoCourrierOuvrir, _osteoCourrierMaj, printCourrierOsteo */
+/* exported _osteoCourrierHTML, _osteoCourrierOuvrir, _osteoCourrierMaj, _osteoCourrierDest, printCourrierOsteo */
 // ============================================================================
 // Bilan ostéopathique — lot O4b : courrier au médecin (orientation).
 // Script classique chargé APRÈS js/bilan-osteo-rapport.js. Lecture seule :
@@ -21,6 +21,31 @@ const OSTEO_COURRIER_BLOCS = [
   ['hyp', 'Hypothèse clinique fonctionnelle', true],
   ['trait', 'Traitement réalisé', true],
 ];
+
+// Destinataires : [id, libellé]. « medecin » = courrier médical ; « autre » = profession à écrire.
+const OSTEO_COURRIER_DEST = [
+  ['medecin', 'Médecin'],
+  ['kine', 'Masseur-kinésithérapeute'],
+  ['infirmier', 'Infirmier(ère)'],
+  ['sagefemme', 'Sage-femme'],
+  ['podologue', 'Pédicure-podologue'],
+  ['ergo', 'Ergothérapeute'],
+  ['psychomot', 'Psychomotricien(ne)'],
+  ['ortho', 'Orthophoniste'],
+  ['dieteticien', 'Diététicien(ne)'],
+  ['dentiste', 'Chirurgien-dentiste'],
+  ['autre', 'Autre professionnel (à préciser)'],
+];
+
+// Résout le destinataire : { medecin: bool, prof: libellé de la profession (vide pour un médecin) }.
+function _ocDest(opts) {
+  const id = (opts && opts.dest) || 'medecin';
+  if (id === 'medecin') return { medecin: true, prof: '' };
+  if (id === 'autre')
+    return { medecin: false, prof: String((opts && opts.profLibre) || '').trim() };
+  const f = OSTEO_COURRIER_DEST.find((x) => x[0] === id);
+  return f ? { medecin: false, prof: f[1] } : { medecin: true, prof: '' };
+}
 
 const OSTEO_COURRIER_URGENCES = [
   ['', 'Pas de délai particulier'],
@@ -128,6 +153,7 @@ function _osteoCourrierHTML(d, p, prat, opts) {
   const blocs = Array.isArray(opts.blocs) ? opts.blocs : OSTEO_COURRIER_BLOCS.map((b) => b[0]);
   const dateStr = opts.dateGeneration || new Date().toLocaleDateString('fr-FR');
   const nomPat = ((p.prenom || '') + ' ' + (p.nom || '')).trim();
+  const dest = _ocDest(opts);
   const medecin = String(opts.medecin || '').trim();
   const logoCabinet = typeof _pratLogoBlockHTML === 'function' ? _pratLogoBlockHTML(prat) : '';
   const cssCouleurs = typeof _rapportCss === 'function' ? _rapportCss(prat, 'osteo') : '';
@@ -157,12 +183,16 @@ function _osteoCourrierHTML(d, p, prat, opts) {
       .join('') +
     '</div></div>';
   h +=
-    '<div class="titre-rapport"><h1>Courrier au médecin</h1><div class="sub">Le ' +
+    '<div class="titre-rapport"><h1>' +
+    (dest.medecin ? 'Courrier au médecin' : 'Courrier à un confrère') +
+    '</h1><div class="sub">Le ' +
     _oEsc(dateStr) +
     '</div></div>';
   h +=
-    '<div class="section"><div class="l"><b>À l’attention du Dr ' +
+    '<div class="section"><div class="l"><b>À l’attention ' +
+    (dest.medecin ? 'du Dr ' : '') +
     (medecin ? _oEsc(medecin) : '………………………') +
+    (!dest.medecin && dest.prof ? ', ' + _oEsc(dest.prof.toLowerCase()) : '') +
     '</b></div>' +
     '<div class="l"><b>Objet :</b> orientation de ' +
     _oEsc(nomPat || '………') +
@@ -177,7 +207,9 @@ function _osteoCourrierHTML(d, p, prat, opts) {
     (d.os_date_consult ? ' le ' + _oEsc(_orDate(d.os_date_consult)) : '') +
     '.' +
     (dec === 'orienter' || dec === 'urgence'
-      ? ' À l’issue de mon bilan, j’estime qu’un avis médical est nécessaire.'
+      ? ' À l’issue de mon bilan, j’estime qu’un ' +
+        (dest.medecin ? 'avis médical est nécessaire' : 'avis spécialisé est utile') +
+        '.'
       : '') +
     '</div>';
   if (_orNonVide(opts.motifLibre) && String(opts.motifLibre).trim())
@@ -201,7 +233,9 @@ function _osteoCourrierHTML(d, p, prat, opts) {
   });
 
   h +=
-    '<div class="section"><div class="l">Je vous remercie de bien vouloir examiner ce patient et de me tenir informé de votre avis. Je reste à votre disposition pour tout complément.</div>' +
+    '<div class="section"><div class="l">Je vous remercie de bien vouloir ' +
+    (dest.medecin ? 'examiner' : 'prendre en charge ou évaluer') +
+    ' ce patient et de me tenir informé de votre avis. Je reste à votre disposition pour tout complément.</div>' +
     '<div class="l" style="margin-top:8px;">Confraternellement,</div>' +
     '<div class="l" style="margin-top:28px;"><b>' +
     _oEsc(((prat.prenom || '') + ' ' + (prat.nom || '')).trim()) +
@@ -231,9 +265,26 @@ function _osteoCourrierEtatForm() {
   return {
     blocs: blocs,
     medecin: val('oc-medecin'),
+    dest: val('oc-dest') || 'medecin',
+    profLibre: val('oc-prof-libre'),
     motifLibre: val('oc-motif'),
     urgence: urg ? urg.value : '',
   };
+}
+
+// Changement de destinataire : champ « profession » visible pour « Autre » ; le médecin traitant
+// de la fiche ne préremplit le nom que pour un médecin (jamais écrasé s'il a été modifié).
+function _osteoCourrierDest() {
+  const ctx = _osteoCourrierCtx;
+  const dest = (document.getElementById('oc-dest') || {}).value || 'medecin';
+  const lib = document.getElementById('oc-prof-libre');
+  if (lib) lib.style.display = dest === 'autre' ? '' : 'none';
+  const nom = document.getElementById('oc-medecin');
+  if (nom && ctx) {
+    if (dest !== 'medecin' && nom.value === ctx.medecinFiche) nom.value = '';
+    else if (dest === 'medecin' && !nom.value) nom.value = ctx.medecinFiche;
+  }
+  _osteoCourrierMaj();
 }
 
 function _osteoCourrierMaj() {
@@ -284,6 +335,7 @@ function _osteoCourrierOuvrir() {
   const form = document.getElementById('courrier-osteo-form');
   if (!form) return;
   const medecin = d.os_medecin || p.medecinTraitant || '';
+  _osteoCourrierCtx.medecinFiche = medecin;
   form.innerHTML =
     '<div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;">' +
     '<div style="flex:1;min-width:240px;"><div style="font-weight:700;margin-bottom:4px;">Blocs à inclure</div>' +
@@ -298,10 +350,16 @@ function _osteoCourrierOuvrir() {
         '</label>'
     ).join('') +
     '<div style="font-size:11px;color:#6b7280;margin-top:4px;">Jamais inclus : notes libres, drapeaux jaunes, exercices, silhouette 3D.</div></div>' +
-    '<div style="flex:1;min-width:240px;"><label style="font-weight:700;font-size:13px;">Médecin destinataire</label>' +
+    '<div style="flex:1;min-width:240px;"><label style="font-weight:700;font-size:13px;">Destinataire</label>' +
+    '<select id="oc-dest" class="inp" style="width:100%;margin:3px 0 4px;" onchange="_osteoCourrierDest()">' +
+    OSTEO_COURRIER_DEST.map(
+      (x) => '<option value="' + x[0] + '">' + _oEsc(x[1]) + '</option>'
+    ).join('') +
+    '</select>' +
+    '<input id="oc-prof-libre" class="inp" style="width:100%;margin:0 0 4px;display:none;" placeholder="Profession (ex. : podo-posturologue)" oninput="_osteoCourrierMaj()">' +
     '<input id="oc-medecin" class="inp" style="width:100%;margin:3px 0 8px;" value="' +
     _oEsc(medecin) +
-    '" placeholder="Nom du médecin" oninput="_osteoCourrierMaj()">' +
+    '" placeholder="Nom du destinataire" oninput="_osteoCourrierMaj()">' +
     '<label style="font-weight:700;font-size:13px;">Motif de ma demande (facultatif)</label>' +
     '<textarea id="oc-motif" class="inp" rows="3" style="width:100%;margin:3px 0 8px;" oninput="_osteoCourrierMaj()"></textarea>' +
     OSTEO_COURRIER_URGENCES.map(
