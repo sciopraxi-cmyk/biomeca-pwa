@@ -125,6 +125,35 @@ describe('O4b courrier au médecin', () => {
     expect(h).toContain('CONSEILSVISIBLES');
   });
 
+  it('destinataire non médecin : profession, formulation adaptée, pas de « Dr »', () => {
+    const { ctx } = monter();
+    const med = courrier(ctx, D, null, { medecin: 'Durand' });
+    expect(med).toContain('du Dr Durand');
+    expect(med).toContain('Courrier au médecin');
+    const k = courrier(ctx, D, null, { dest: 'kine', medecin: 'Durand' });
+    expect(k).toContain('À l’attention Durand, masseur-kinésithérapeute');
+    expect(k).not.toContain('du Dr');
+    expect(k).toContain('Courrier à un confrère');
+    expect(k).toContain('avis spécialisé est utile');
+    expect(k).not.toContain('avis médical est nécessaire');
+    expect(k).toContain('prendre en charge ou évaluer ce patient');
+    expect(k).toContain('troubles fonctionnels');
+    expect(med).toContain('examiner ce patient');
+  });
+
+  it('destinataire « autre » : profession libre échappée ; vide = pas de virgule', () => {
+    const { ctx } = monter();
+    const h = courrier(ctx, D, null, {
+      dest: 'autre',
+      profLibre: 'Podo <b>posturologue',
+      medecin: 'Roux',
+    });
+    expect(h).toContain('Roux, podo &lt;b&gt;posturologue');
+    const v = courrier(ctx, D, null, { dest: 'autre', profLibre: '  ', medecin: 'Roux' });
+    expect(v).toContain('À l’attention Roux</b>');
+    expect(courrier(ctx, D, null, { dest: 'inconnu' })).toContain('du Dr');
+  });
+
   it('urgence et motif libre échappés', () => {
     const { ctx } = monter();
     const h = courrier(ctx, D, null, { urgence: 'urgent', motifLibre: 'Avis <i>svp</i>' });
