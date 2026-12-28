@@ -823,7 +823,7 @@
   <div style="position:sticky;top:0;z-index:100;background:#fff;padding:10px 20px;border-bottom:1px solid #ddd;display:flex;align-items:center;justify-content:space-between;">
     <button onclick="nav('pg-osteo')" style="background:none;border:none;color:#888;font-size:13px;cursor:pointer;">← Bilan</button>
     <span style="font-weight:700;color:var(--osteo-encre);">✉️ Courrier à un confrère</span>
-    <div style="display:flex;gap:6px;"><button onclick="printCourrierOsteo()" class="no-print" style="background:var(--osteo-encre);color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:700;">🖨️ Imprimer / PDF</button></div>
+    <div style="display:flex;gap:6px;align-items:center;"><span id="oc-etat-publie" class="no-print" style="font-size:11px;color:var(--mut);"></span><button onclick="_osteoCourrierPublier()" class="no-print" style="background:#fff;color:var(--osteo-encre);border:1px solid var(--osteo-encre);padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:700;">📤 Publier au patient</button><button onclick="printCourrierOsteo()" class="no-print" style="background:var(--osteo-encre);color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:700;">🖨️ Imprimer / PDF</button></div>
   </div>
   <div style="padding:14px 20px 0;max-width:860px;margin:0 auto;" id="courrier-osteo-form"></div>
   <div id="courrier-osteo-body" style="padding:10px 20px 20px;max-width:860px;margin:0 auto;"></div>

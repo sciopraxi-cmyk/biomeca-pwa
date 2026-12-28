@@ -173,6 +173,110 @@ describe('O4b courrier au médecin', () => {
     expect(ecritures.save).toBe(0);
   });
 
+  describe('publication au patient', () => {
+    function monterPub(over = {}) {
+      const j = { rpc: [], depots: [], alertes: [], confirms: [], saves: 0 };
+      const { ctx } = monter();
+      const iframe = {
+        contentDocument: {
+          documentElement: {
+            outerHTML: '<html><body><div class="sub">Le 28/12/2026</div>CORPSAPERCU</body></html>',
+          },
+          body: { innerHTML: 'CORPSAPERCU' },
+        },
+      };
+      const champs = {
+        'oc-dest': { value: 'kine' },
+        'oc-medecin': { value: '' },
+        'oc-prof-libre': { value: '' },
+        'oc-motif': { value: '' },
+      };
+      ctx.document = {
+        getElementById: (id) => champs[id] || null,
+        querySelector: (s) => (s.includes('iframe') ? iframe : null),
+        querySelectorAll: () => [],
+      };
+      Object.assign(ctx, {
+        currentPatient: { prenom: 'Jean', nom: 'Fictif', _cloudId: 'c1' },
+        _dateFr: (x) => x,
+        _horsConnexion: () => false,
+        _portailAssurerFiche: async () => ({ ok: true }),
+        _portailAvecCompte: async () => over.compte !== false,
+        _portailPreparerHtml: async (h) => 'PREP:' + h,
+        _portailDeposerFichier: async (_p, h) => (j.depots.push(h), 'chemin'),
+        _portailRpc: async (n, c) => (
+          j.rpc.push([n, c]),
+          over.rpcRetour === undefined ? 'doc1' : over.rpcRetour
+        ),
+        _portailEmpreinteRapport: (h) => 'E' + String(h).length,
+        savePatients: () => j.saves++,
+        crypto: { randomUUID: () => 'ref-1' },
+        alert: (m) => j.alertes.push(m),
+        confirm: (m) => (j.confirms.push(m), over.confirm !== false),
+        globalThis: ctx,
+      });
+      return { ctx, j };
+    }
+    const publier = (ctx) => vm.runInContext('_osteoCourrierPublier()', ctx);
+
+    it('publie exactement l’aperçu, titre « à masseur-kinésithérapeute », mémorise la publication', async () => {
+      const { ctx, j } = monterPub();
+      await publier(ctx);
+      expect(j.rpc).toHaveLength(1);
+      expect(j.rpc[0][0]).toBe('documents_partager_rapport');
+      expect(j.rpc[0][1].p_titre).toMatch(/^Courrier à masseur-kinésithérapeute du /);
+      expect(j.rpc[0][1].p_patient).toBe('c1');
+      expect(j.depots[0]).toContain('PREP:<!doctype html>');
+      expect(j.depots[0]).toContain('CORPSAPERCU');
+      expect(String(ctx.currentPatient.rapportsPublies?.courrier_osteo?.emp)).toMatch(/^E\d+$/);
+      expect(j.saves).toBe(1);
+      expect(j.alertes.join()).toContain('Courrier publié');
+    });
+
+    it('la confirmation prévient que drapeaux et hypothèses seront visibles', async () => {
+      const { ctx, j } = monterPub();
+      await publier(ctx);
+      expect(j.confirms[0]).toContain('drapeaux rouges, hypothèses');
+      expect(j.confirms[0]).toContain('Décochez');
+    });
+
+    it('refus de la confirmation : rien n’est déposé, publié ni enregistré', async () => {
+      const { ctx, j } = monterPub({ confirm: false });
+      await publier(ctx);
+      expect(j.rpc).toEqual([]);
+      expect(j.depots).toEqual([]);
+      expect(j.saves).toBe(0);
+    });
+
+    it('patient sans accès portail : message, rien de publié', async () => {
+      const { ctx, j } = monterPub({ compte: false });
+      await publier(ctx);
+      expect(j.alertes.join()).toContain("pas encore d'accès au portail");
+      expect(j.confirms).toEqual([]);
+      expect(j.rpc).toEqual([]);
+    });
+
+    it('refus du serveur : rien n’est mémorisé comme publié', async () => {
+      const { ctx, j } = monterPub({ rpcRetour: null });
+      await publier(ctx);
+      expect(j.saves).toBe(0);
+      expect(ctx.currentPatient.rapportsPublies).toBeUndefined();
+    });
+
+    it('mode consultation et hors connexion : bloqué', async () => {
+      const a = monterPub();
+      a.ctx.globalThis = { _modeConsultation: true };
+      a.ctx.showAccessRestrictedModal = (m) => a.j.alertes.push('R:' + m);
+      await publier(a.ctx);
+      expect(a.j.rpc).toEqual([]);
+      const b = monterPub();
+      b.ctx._horsConnexion = () => true;
+      await publier(b.ctx);
+      expect(b.j.alertes.join()).toContain('connexion internet');
+      expect(b.j.rpc).toEqual([]);
+    });
+  });
+
   it('câblage : page, scripts, boutons, navigation sans sauvegarde', () => {
     const idx = lire('index.html');
     expect(idx).toContain('id="pg-courrier-osteo"');
@@ -182,6 +286,13 @@ describe('O4b courrier au médecin', () => {
     expect(lire('service-worker.js')).toContain("'./js/bilan-osteo-courrier.js'");
     expect(lire('eslint.config.js')).toContain("'js/bilan-osteo-courrier.js'");
     expect(lire('js/biomeca.js')).toContain("id === 'pg-courrier-osteo'");
-    expect(SRC_COUR).not.toMatch(/savePatients|saveOsteoBilan|localStorage/);
+    expect(SRC_COUR).not.toMatch(/saveOsteoBilan|localStorage/);
+    // Seule écriture : savePatients, dans la publication (action explicite après confirmation).
+    const horsPublication = SRC_COUR.replace(/^\/\* global [^\n]*\*\/\n/gm, '').replace(
+      /async function _osteoCourrierPublier\(\)[\s\S]*?\n}\n\nfunction _osteoCourrierMaj/,
+      'function _osteoCourrierMaj'
+    );
+    expect(horsPublication).not.toMatch(/savePatients/);
+    expect(idx).toContain('onclick="_osteoCourrierPublier()"');
   });
 });
