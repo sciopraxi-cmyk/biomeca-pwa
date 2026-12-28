@@ -20,7 +20,7 @@ test('courrier sport : une case par section, sensibles décochées mais cochable
   await page.evaluate(() => {
     // eslint-disable-next-line no-eval
     eval(`praticiens = [{id:1,nom:'MARTIN',prenom:'Léa',titre:'Podologue',cabinet:'Cabinet fictif',adresse:'1 rue Fictive',tel:'0100000000'}];
-      currentPatient = {id:1,pratId:1,prenom:'Jean',nom:'Fictif',ddn:'1985-06-15',date:'20/12/2026',sport:'Course',medecinTraitant:'Martin Dupont',mesures:{},
+      currentPatient = {id:1,pratId:1,prenom:'Jean',nom:'Fictif',ddn:'1985-06-15',date:'20/12/2026',sport:'Course',medecinTraitant:'Martin Dupont',mesures:{'kfppa-marche':{photos:[{side:'',angleD:10,angleG:12,dataUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='},{side:'D',angle:25,dataUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='},{side:'G',angle:27,dataUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='}]}},
         bilanData:{motif:'Douleur talon MOTIFVISIBLE',antecedents:'Entorse ATCDVISIBLE',douleur_oui_non:'oui',eva:'6',notes_libres:'NOTEPRIVEE',notes_rapport:false}}`);
     // eslint-disable-next-line no-eval
     const r = eval(
@@ -53,6 +53,12 @@ test('courrier sport : une case par section, sensibles décochées mais cochable
   await expect(cadre.locator('body')).toContainText('ENTETEFICTIF');
   await expect(cadre.locator('body')).toContainText('Courrier au médecin');
   await expect(cadre.locator('body')).toContainText('Dr Martin Dupont');
+  // mise en page du rapport conservée : côtés D/G côte à côte (CSS .rp-* de l'application reprise)
+  const grille = await page.locator('#courrier-confrere-body iframe').evaluate((f) => {
+    const g = (f as HTMLIFrameElement).contentDocument!.querySelector('.rp-side-grid');
+    return g ? getComputedStyle(g).display : 'absent';
+  });
+  expect(grille).toBe('grid');
   // notes libres : décochées par défaut, rien d'exclu : cochable
   await expect(cadre.locator('body')).not.toContainText('NOTEPRIVEE');
   const caseNotes = page.locator('#courrier-confrere-form label:has-text("Notes") input');

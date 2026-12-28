@@ -86,6 +86,28 @@ function _ccDecouper(doc) {
   return { styles: styles, entete: hdr ? hdr.outerHTML : '', blocs: blocs };
 }
 
+// Règles .rp-* de la feuille de style de l'application (grille des côtés D/G, jauges, photos…) :
+// l'aperçu du courrier est un document à part (iframe) qui ne les hérite pas, sans elles les
+// photos des tests s'empilent et débordent. Lecture seule du CSS déjà chargé.
+function _ccCssApp() {
+  let css = '';
+  try {
+    Array.from(document.styleSheets).forEach(function (f) {
+      try {
+        Array.from(f.cssRules).forEach(function (r) {
+          const t = r.cssText || '';
+          if (t.indexOf('.rp-') !== -1 && t.indexOf('#rpt-print') === -1) css += t + '\n';
+        });
+      } catch (_e) {
+        /* feuille externe illisible */
+      }
+    });
+  } catch (_e) {
+    /* ignoré */
+  }
+  return css;
+}
+
 function _ccEsc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;')
@@ -122,7 +144,14 @@ function _ccLettreHTML(cfg, p, prat, src, opts) {
       identite +
       '</div>';
 
-  let h = '<div id="' + _ccEsc(cfg.cssId) + '"><style>' + src.styles.join('\n') + '</style>';
+  let h =
+    '<div id="' +
+    _ccEsc(cfg.cssId) +
+    '"><style>' +
+    (opts.cssApp || '') +
+    '\n' +
+    src.styles.join('\n') +
+    '</style>';
   h +=
     '<div style="background:#fff;color:#111;font-family:\'DM Sans\',sans-serif;font-size:12px;padding:20px 28px;line-height:1.5;">';
   h += entete;
@@ -227,7 +256,9 @@ function _ccMaj() {
   const ctx = _ccCtx;
   const zone = document.getElementById('courrier-confrere-body');
   if (!ctx || !zone) return;
-  const html = _ccLettreHTML(ctx.cfg, ctx.p, ctx.prat, ctx.src, _ccEtatForm());
+  const o = _ccEtatForm();
+  o.cssApp = ctx.cssApp;
+  const html = _ccLettreHTML(ctx.cfg, ctx.p, ctx.prat, ctx.src, o);
   zone.innerHTML = '';
   const iframe = document.createElement('iframe');
   iframe.style.cssText =
@@ -316,7 +347,14 @@ async function _ccOuvrir(module) {
     });
   }
   _ccAssurerPage(cfg);
-  _ccCtx = { cfg: cfg, p: p, prat: prat, src: src, medecinFiche: p.medecinTraitant || '' };
+  _ccCtx = {
+    cfg: cfg,
+    p: p,
+    prat: prat,
+    src: src,
+    cssApp: _ccCssApp(),
+    medecinFiche: p.medecinTraitant || '',
+  };
   nav('pg-courrier-confrere');
   const form = document.getElementById('courrier-confrere-form');
   if (!form) return;

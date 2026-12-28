@@ -6,7 +6,7 @@ import {
   planifier,
   respirationPourLigne,
   piedValgusVarus,
-} from '../js/mannequin3d/exercices-auto.js?v=v396';
+} from '../js/mannequin3d/exercices-auto.js?v=v397';
 
 const CAT = [
   {
