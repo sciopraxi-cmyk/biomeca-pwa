@@ -371,21 +371,22 @@ function _orLibMvt(v) {
   return { libre: 'libre', limite: 'limité', douloureux: 'douloureux' }[v] || v;
 }
 
-function _orSecExamen(d) {
+// courrier = true : version destinée à un tiers (courrier au médecin) ; les tests de faible
+// preuve [C] et la palpation segmentaire en sont exclus.
+function _orSecExamen(d, courrier) {
   let h = '';
   OSTEO_REGIONS.forEach((reg) => {
     const pre = 'os_ex_' + reg.id + '_';
     const plus = [];
     const moins = [];
     reg.tests.forEach((t) => {
+      if (courrier && t.p === 'C') return;
       const res = d[pre + t.id + '_res'];
       if (res === 'plus') {
         const cote = d[pre + t.id + '_cote'];
         plus.push(
           t.fr +
-            ' [' +
-            t.p +
-            ']' +
+            (courrier ? '' : ' [' + t.p + ']') +
             (cote ? ' (' + { d: 'droit', g: 'gauche', b: 'bilatéral' }[cote] + ')' : '') +
             (d[pre + t.id + '_dl'] === true ? ' — douleur reproduite' : '') +
             (d[pre + t.id + '_com'] ? ' — ' + d[pre + t.id + '_com'] : '')
@@ -416,9 +417,9 @@ function _orSecExamen(d) {
         );
       })
       .filter(Boolean);
-    const tart = OSTEO_TART.filter((x) => d[pre + 'tart_' + x[0]] === true).map((x) =>
-      x[1].toLowerCase()
-    );
+    const tart = courrier
+      ? []
+      : OSTEO_TART.filter((x) => d[pre + 'tart_' + x[0]] === true).map((x) => x[1].toLowerCase());
     const divers = [];
     if (reg.id === 'lomb') {
       if (d.os_ex_lomb_rep_flex)
@@ -452,7 +453,7 @@ function _orSecExamen(d) {
       if (v.length)
         divers.push('Sécurité vasculaire cervicale — éléments relevés : ' + v.join(' ; '));
     }
-    if (d[pre + 'tart_txt']) divers.push('Palpation : ' + d[pre + 'tart_txt']);
+    if (!courrier && d[pre + 'tart_txt']) divers.push('Palpation : ' + d[pre + 'tart_txt']);
     const com = d[pre + 'com'];
     if (!plus.length && !moins.length && !mob.length && !tart.length && !divers.length && !com)
       return;
@@ -469,7 +470,7 @@ function _orSecExamen(d) {
     h += _orListe(divers);
     h += _orL('Commentaire', com);
   });
-  if (h)
+  if (h && !courrier)
     h +=
       '<div class="note">[A] [B] [C] : niveau de preuve du test. Un test « non fait » n’est jamais compté comme négatif ; les tests [C] ne comptent dans aucune règle d’orientation.</div>';
   return h;
