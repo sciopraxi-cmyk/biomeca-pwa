@@ -10,6 +10,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "test:rapide": "vitest run --exclude tests/semelle3d-noyau.test.mjs --exclude '**/node_modules/**' --exclude 'tests/semelle3d/**'",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
