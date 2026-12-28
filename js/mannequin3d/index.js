@@ -1,20 +1,20 @@
 // Mannequin postural 3D — point d'entrée (import dynamique : rien n'est chargé avant l'ouverture de la section).
-export { monter } from './ui.js?v=v394';
-export { rendreVues } from './moteur.js?v=v394';
+export { monter } from './ui.js?v=v395';
+export { rendreVues } from './moteur.js?v=v395';
 export {
   decrire,
   nettoyerValeurs,
   etatMannequinVide,
   CURSEURS,
   TABLEAUX,
-} from './parametres.js?v=v394';
-export { evaluer, htmlRapport, synthese, definirSeuils } from './mecanismes.js?v=v394';
+} from './parametres.js?v=v395';
+export { evaluer, htmlRapport, synthese, definirSeuils } from './mecanismes.js?v=v395';
 export {
   evaluerProfil,
   htmlProfil,
   htmlProfilRapport,
   definirSeuilsProfil,
-} from './chaines.js?v=v394';
+} from './chaines.js?v=v395';
 export {
   proposerExercices,
   resoudre,
@@ -23,4 +23,4 @@ export {
   LIBELLE_LIGNE,
   PATHOLOGIES,
   detecterPathologies,
-} from './exercices-auto.js?v=v394';
+} from './exercices-auto.js?v=v395';

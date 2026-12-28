@@ -5099,7 +5099,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v394';
+const APP_BUILD = 'v395';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -35028,6 +35028,27 @@ function _htmlEtatReglement(d, apercu) {
   return '<div class="doc-etat-reglement" data-etat="non-reglee" style="' + exact + 'margin:0 0 10px;padding:8px 12px;border-radius:8px;background:#fff1dc;border:2px solid #d97706;color:#7c2d12;font-size:14px;font-weight:800;">' +
     '⚠️ NON RÉGLÉE — cette facture n’a pas encore été acquittée.</div>';
 }
+
+// Avis « facturation électronique » (page Comptabilité, liste des documents, éditeur de facture). Verticy
+// produit des factures PDF : ce n'est pas une plateforme agréée. Bandeau toujours affiché (non fermable) +
+// « i » (<details>, sans JavaScript) avec le calendrier officiel. Texte volontairement général : la portée
+// dépend de la situation du praticien (soins exonérés, clients professionnels…), d'où « selon votre situation ».
+// Sources : article 289 bis du CGI (Légifrance) ; FAQ et fiches impots.gouv.fr (version du 01/09/2026).
+const _URL_PLATEFORMES_AGREEES = 'https://www.impots.gouv.fr/je-consulte-la-liste-des-plateformes-agreees';
+function _htmlAvisFactureElec() {
+  const li = (t) => '<li style="margin:3px 0;">' + t + '</li>';
+  return '<div class="avis-facture-elec" style="margin:0 0 12px;padding:10px 12px;border-radius:8px;background:rgba(217,119,6,0.12);border:1px solid rgba(217,119,6,0.45);font-size:12px;">' +
+    '<div><b>⚠️ Facturation électronique</b> — Verticy produit des factures mais n’est pas un logiciel de facturation agréé. ' +
+    'Pour la facturation électronique obligatoire (selon votre situation), souscrivez à un logiciel comptable agréé ou vérifiez que votre expert-comptable l’est.</div>' +
+    '<details style="margin-top:6px;"><summary style="cursor:pointer;font-weight:700;" title="Informations sur la réglementation">ⓘ En savoir plus</summary>' +
+    '<ul style="margin:6px 0 0;padding-left:18px;">' +
+    li('Depuis le <b>1er septembre 2026</b>, toute entreprise assujettie à la TVA doit pouvoir <b>recevoir</b> des factures électroniques par une plateforme agréée.') +
+    li('L’<b>émission</b> de factures électroniques et la transmission des données à l’administration (« e-reporting ») sont obligatoires pour les petites entreprises et les professions libérales <b>au plus tard le 1er septembre 2027</b>, selon votre situation (activités soumises à la TVA, clients professionnels).') +
+    li('Un PDF envoyé par mail n’est <b>pas</b> une facture électronique au sens de la réforme.') +
+    li('Base légale : article 289 bis du Code général des impôts.') +
+    li('Liste officielle des plateformes agréées : <a style="color:var(--blue);text-decoration:underline;" href="' + _URL_PLATEFORMES_AGREEES + '" target="_blank" rel="noopener noreferrer">impots.gouv.fr — plateformes agréées</a>.') +
+    '</ul><div style="margin-top:6px;color:var(--mut);">Information générale, non juridique, établie d’après impots.gouv.fr (informations au 28/12/2026). Vérifiez votre cas auprès de votre expert-comptable.</div></details></div>';
+}
 // Corps du document (en-tête, patient, actes, totaux, mentions, remboursement ; la carte reste
 // OUVERTE, l'appelant ajoute ses actions puis la ferme) : le MÊME code
 // pour le document émis et pour l'aperçu du brouillon, afin que l'aperçu soit fidèle.
@@ -35602,14 +35623,14 @@ async function renderComptabilitePage() {
   try {
     await chargerComptabilite();
     try { await chargerActes(); } catch (_e) { /* le catalogue reste facultatif ici */ }
-    zone.innerHTML = _comptaHtmlPage();
+    zone.innerHTML = _htmlAvisFactureElec() + _comptaHtmlPage();
   } catch (err) {
     zone.innerHTML = '<div style="font-size:13px;color:var(--red);">Comptabilité indisponible (' + _escHtml(err.message) + '). Vérifiez votre connexion puis réessayez.</div>';
   }
 }
 function _comptaRedessiner() {
   const zone = document.getElementById('compta-contenu');
-  if (zone && _comptaCharge) zone.innerHTML = _comptaHtmlPage();
+  if (zone && _comptaCharge) zone.innerHTML = _htmlAvisFactureElec() + _comptaHtmlPage();
 }
 function modifierComptaGran(v) { if (['jour', 'semaine', 'mois', 'annee'].includes(v)) { _comptaEtat.gran = v; _comptaRedessiner(); } }
 function modifierComptaAnnee(v) { if (/^\d{4}$/.test(v)) { _comptaEtat.annee = v; _comptaRedessiner(); } }
@@ -35780,12 +35801,12 @@ async function renderDocumentsPage() {
     return;
   }
   if (_docEdition && _docApercu) { el.innerHTML = _htmlApercuDocument(); return; }
-  if (_docEdition) { el.innerHTML = _htmlEditeurDocument(); _rendreLignesDocument(); return; }
+  if (_docEdition) { el.innerHTML = (_docEdition.type === 'facture' ? _htmlAvisFactureElec() : '') + _htmlEditeurDocument(); _rendreLignesDocument(); return; }
   const vue = _docVue && _docListe.find((x) => x.id === _docVue && x.statut === 'emis');
   if (vue) { el.innerHTML = _htmlDocumentEmis(vue); return; }
   _docVue = null;
   const creation = _accessPermetCreationDocument();
-  el.innerHTML = (creation
+  el.innerHTML = _htmlAvisFactureElec() + (creation
     ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">' +
       '<button class="btn btn-blue" style="' + _CSS_BTN + '" onclick="nouveauDocument(\'devis\')">+ Nouveau devis</button>' +
       '<button class="btn btn-blue" style="' + _CSS_BTN + '" onclick="nouveauDocument(\'facture\')">+ Nouvelle facture</button></div>'
