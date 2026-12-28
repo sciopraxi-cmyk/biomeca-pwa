@@ -2,6 +2,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { charger, MARQUEURS_DEMO } from './helpers/harnais-kfppa.mjs';
 
+// Ce fichier recharge tout le code de l'application à chaque test : sous charge (suite complète sur
+// une machine à un seul processeur), E1 dépassait le délai par défaut de 5 s alors qu'il passe seul.
+vi.setConfig({ testTimeout: 30000 });
+
 // Référence des 35 captures (9 tests), produite par le code de main 7a9d1c5
 // AVANT l'extraction de _mesurerCapture : toute modification d'un calcul la
 // fait échouer. Points synthétiques (COORDS ci-dessous).
