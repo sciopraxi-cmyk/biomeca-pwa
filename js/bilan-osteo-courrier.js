@@ -1,8 +1,9 @@
-/* global currentPatient, praticiens, nav, _oEsc, _pratLogoBlockHTML, _rapportCss, _accessPermetImpression, showAccessRestrictedModal */
+/* global currentPatient, praticiens, nav, _oEsc, _pratLogoBlockHTML, _rapportCss, _accessPermetImpression, showAccessRestrictedModal, savePatients */
 /* global OSTEO_DRAPEAUX_ROUGES, OSTEO_TR_MAX -- js/bilan-osteo*.js */
+/* global _horsConnexion, _portailAssurerFiche, _portailAvecCompte, _portailPreparerHtml, _portailDeposerFichier, _portailRpc, _portailEmpreinteRapport, _dateFr -- js/biomeca.js */
 /* global _osteoDrapeauxRouges, _osteoTrNbVisibles, _osteoTrSeanceRenseignee, _osteoRapportCapture -- js/bilan-osteo*.js */
 /* global OSTEO_RAPPORT_CSS, _orDate, _orNonVide, _orVal, _orL, _orListe, _orSous, _orCat, _orSecExamen, _orSecTraitement, _byScioHtml -- js/bilan-osteo-rapport.js */
-/* exported _osteoCourrierHTML, _osteoCourrierOuvrir, _osteoCourrierMaj, _osteoCourrierDest, printCourrierOsteo */
+/* exported _osteoCourrierHTML, _osteoCourrierOuvrir, _osteoCourrierMaj, _osteoCourrierDest, _osteoCourrierPublier, printCourrierOsteo */
 // ============================================================================
 // Bilan ostéopathique — lot O4b : courrier au médecin (orientation).
 // Script classique chargé APRÈS js/bilan-osteo-rapport.js. Lecture seule :
@@ -287,6 +288,124 @@ function _osteoCourrierDest() {
   _osteoCourrierMaj();
 }
 
+// Titre du document publié : « Courrier au médecin du … » / « Courrier à [profession] du … ».
+function _osteoCourrierTitreDoc(opts, jourIso) {
+  const dest = _ocDest(opts);
+  const qui = dest.medecin
+    ? 'au médecin'
+    : 'à ' + (dest.prof ? dest.prof.toLowerCase() : 'un confrère');
+  return 'Courrier ' + qui + ' du ' + _dateFr(jourIso);
+}
+
+// Empreinte du courrier : la date du jour (« Le … ») est ignorée pour ne pas signaler une
+// mise à jour qui n'en est pas une.
+function _osteoCourrierEmpreinte(html) {
+  return _portailEmpreinteRapport(
+    String(html || '').replace(/<div class="sub">Le [^<]*<\/div>/, '')
+  );
+}
+
+function _osteoCourrierMajEtatPublie() {
+  const el = document.getElementById('oc-etat-publie');
+  const p = typeof currentPatient !== 'undefined' ? currentPatient : null;
+  if (!el) return;
+  const pub = p && p.rapportsPublies && p.rapportsPublies.courrier_osteo;
+  if (!pub) {
+    el.textContent = '';
+    return;
+  }
+  const iframe = document.querySelector('#courrier-osteo-body iframe');
+  const doc = iframe && iframe.contentDocument;
+  const aJour =
+    doc && doc.documentElement
+      ? _osteoCourrierEmpreinte('<!doctype html>' + doc.documentElement.outerHTML) === pub.emp
+      : true;
+  el.textContent = aJour
+    ? 'Publié le ' + _dateFr(pub.date) + ' ✓ à jour'
+    : 'Publié le ' + _dateFr(pub.date) + ' · mis à jour depuis';
+  el.style.fontWeight = aJour ? '400' : '700';
+}
+
+// Publication dans « Mes documents » du patient : seule action qui écrit, et uniquement après
+// confirmation. Publie exactement l'aperçu affiché (blocs cochés, corrections à la main).
+async function _osteoCourrierPublier() {
+  const p = typeof currentPatient !== 'undefined' ? currentPatient : null;
+  if (!p) {
+    alert('Aucun patient sélectionné.');
+    return;
+  }
+  if (globalThis._modeConsultation) {
+    showAccessRestrictedModal('create_portail');
+    return;
+  }
+  if (typeof _horsConnexion === 'function' && _horsConnexion()) {
+    alert('Cette fonction demande une connexion internet.');
+    return;
+  }
+  const iframe = document.querySelector('#courrier-osteo-body iframe');
+  const doc = iframe && iframe.contentDocument;
+  if (!doc || !doc.documentElement || !doc.body || !doc.body.innerHTML.trim()) {
+    alert('Courrier non généré. Ouvrez-le depuis le bilan ostéopathique.');
+    return;
+  }
+  if (!p._cloudId) {
+    const r0 = await _portailAssurerFiche(p);
+    if (!r0.ok) {
+      alert(r0.message);
+      return;
+    }
+  }
+  if (!(await _portailAvecCompte(p))) {
+    alert(
+      "Ce patient n'a pas encore d'accès au portail.\n\nCréez-le avec le bouton 🔑 de sa fiche, puis publiez à nouveau le courrier."
+    );
+    return;
+  }
+  if (
+    !confirm(
+      "Publier ce courrier dans l'espace de " +
+        (p.prenom || 'ce patient') +
+        ' ?\n\nLe patient pourra le lire tel qu’il est affiché : les blocs cochés (drapeaux rouges, hypothèses, antécédents, examen) lui seront visibles, sans explication de votre part. Décochez ce que vous ne souhaitez pas lui montrer avant de publier.\n\nVous pourrez retirer l’accès ensuite.'
+    )
+  )
+    return;
+  try {
+    const brut = '<!doctype html>' + doc.documentElement.outerHTML;
+    const html = await _portailPreparerHtml(brut, '');
+    const chemin = await _portailDeposerFichier(p, html);
+    const jour = new Date().toISOString().slice(0, 10);
+    const id = await _portailRpc('documents_partager_rapport', {
+      p_patient: p._cloudId,
+      p_source_ref: crypto.randomUUID(),
+      p_titre: _osteoCourrierTitreDoc(_osteoCourrierEtatForm(), jour),
+      p_date: jour,
+      p_chemin: chemin,
+    });
+    if (!id) {
+      alert("Publication impossible : le patient n'a pas d'accès au portail.");
+      return;
+    }
+    try {
+      p.rapportsPublies = p.rapportsPublies || {};
+      p.rapportsPublies.courrier_osteo = { date: jour, emp: _osteoCourrierEmpreinte(brut) };
+      if (typeof savePatients === 'function') savePatients();
+      _osteoCourrierMajEtatPublie();
+    } catch (_e) {
+      /* jamais bloquant */
+    }
+    alert(
+      '✅ Courrier publié : ' + (p.prenom || 'le patient') + ' le trouvera dans « Mes documents ».'
+    );
+  } catch (e) {
+    console.warn('[courrier ostéo] publication :', e && e.message);
+    alert(
+      'Publication impossible pour le moment (' +
+        (e && e.message ? e.message : 'erreur') +
+        "). Rien n'a été partagé. Réessayez."
+    );
+  }
+}
+
 function _osteoCourrierMaj() {
   const ctx = _osteoCourrierCtx;
   const zone = document.getElementById('courrier-osteo-body');
@@ -310,6 +429,7 @@ function _osteoCourrierMaj() {
   idoc.close();
   // Aperçu modifiable à la main avant impression (rien n'est enregistré).
   idoc.designMode = 'on';
+  _osteoCourrierMajEtatPublie();
 }
 
 function _osteoCourrierOuvrir() {

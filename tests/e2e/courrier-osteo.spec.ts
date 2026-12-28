@@ -52,6 +52,8 @@ test('courrier au médecin : blocs, exclusions, aperçu modifiable, PDF', async 
   await expect(cadre.locator('body')).not.toContainText('[B]');
   await expect(cadre.locator('body')).toContainText('Léa');
   await expect(cadre.locator('body')).toContainText('Cabinet fictif');
+  await expect(page.getByRole('button', { name: '📤 Publier au patient' })).toBeVisible();
+  await expect(page.locator('#oc-etat-publie')).toHaveText('');
   await page.screenshot({ path: testInfo.outputPath('courrier.png'), fullPage: true });
   await page.locator('#oc-bloc-atcd').uncheck();
   await expect(cadre.locator('body')).not.toContainText('Appendicectomie');
