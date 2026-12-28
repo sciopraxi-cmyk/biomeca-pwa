@@ -4335,19 +4335,25 @@
    4,
    "summary",
    [],
-   "Comment envoyer un rapport par mail au patient ?"
+   "Comment écrire un mail au patient ?"
   ],
   [
    4,
    "div",
    [],
-   "Bouton dans l'onglet Rapport : votre messagerie s'ouvre pré-remplie. Joignez le PDF généré au préalable."
+   "Bouton dans l'onglet Rapport : une fenêtre s'ouvre (destinataire, objet, message libre), puis votre messagerie. N'y mettez ni rapport ni données de santé (hors HDS) : pour partager un rapport, utilisez ."
   ],
   [
    5,
    "strong",
    [],
-   "✉️ Envoyer par mail"
+   "✉️ Envoyer un mail"
+  ],
+  [
+   5,
+   "strong",
+   [],
+   "📤 Publier au patient"
   ],
   [
    3,

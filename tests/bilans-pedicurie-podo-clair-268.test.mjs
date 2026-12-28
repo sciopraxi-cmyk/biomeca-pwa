@@ -158,7 +158,7 @@ describe('#268 L3 — couleurs d’identité arbitrées', () => {
     expect(style(tous(ped).find((n) => n.attrs.id === 'ped-btn-print')).background).toBe(
       'var(--pedicurie-btn)'
     );
-    expect(style(bouton(ped, /Envoyer par mail/)).background).toBe('var(--pedicurie-encre)');
+    expect(style(bouton(ped, /Envoyer un mail/)).background).toBe('var(--pedicurie-encre)');
     expect(style(tous(ped).find((n) => n.attrs.id === 'pedicurie-patient-info')).background).toBe(
       'var(--pedicurie-btn)'
     );
