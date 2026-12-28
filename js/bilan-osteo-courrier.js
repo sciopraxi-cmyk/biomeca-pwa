@@ -1,15 +1,17 @@
 /* global currentPatient, praticiens, nav, _oEsc, _pratLogoBlockHTML, _rapportCss, _accessPermetImpression, showAccessRestrictedModal, savePatients */
 /* global OSTEO_DRAPEAUX_ROUGES, OSTEO_TR_MAX -- js/bilan-osteo*.js */
 /* global _horsConnexion, _portailAssurerFiche, _portailAvecCompte, _portailPreparerHtml, _portailDeposerFichier, _portailRpc, _portailEmpreinteRapport, _dateFr -- js/biomeca.js */
-/* global _osteoDrapeauxRouges, _osteoTrNbVisibles, _osteoTrSeanceRenseignee, _osteoRapportCapture -- js/bilan-osteo*.js */
-/* global OSTEO_RAPPORT_CSS, _orDate, _orNonVide, _orVal, _orL, _orListe, _orSous, _orCat, _orSecExamen, _orSecTraitement, _byScioHtml -- js/bilan-osteo-rapport.js */
+/* global _osteoDrapeauxRouges, _osteoTrNbVisibles, _osteoTrSeanceRenseignee, _osteoRapportCapture, _osteoRapportSilhouette, _osteoStartBack, OSTEO_DRAPEAUX_JAUNES -- js/bilan-osteo*.js */
+/* global OSTEO_RAPPORT_CSS, _orDate, _orNonVide, _orVal, _orL, _orListe, _orSous, _orCat, _orSecExamen, _orSecObservation, _orSecTraitement, _byScioHtml -- js/bilan-osteo-rapport.js */
 /* exported _osteoCourrierHTML, _osteoCourrierOuvrir, _osteoCourrierMaj, _osteoCourrierDest, _osteoCourrierPublier, printCourrierOsteo */
 // ============================================================================
 // Bilan ostéopathique — lot O4b : courrier au médecin (orientation).
 // Script classique chargé APRÈS js/bilan-osteo-rapport.js. Lecture seule :
 // ouvrir ou imprimer le courrier n'écrit JAMAIS dans le patient ni dans le cloud.
-// Exclus par construction : Notes libres, drapeaux jaunes / STarT Back, silhouette
-// 3D, exercices, tests de faible preuve [C]. Aucun diagnostic médical n'est posé.
+// RIEN n'est exclu par construction (règle de Joël, 28/12) : notes libres, drapeaux jaunes /
+// STarT Back, observation + silhouette 3D, tests de faible preuve [C], palpation et mentions de
+// fiabilité sont des blocs DÉCOCHÉS par défaut, que le praticien peut cocher. Aucun diagnostic
+// médical n'est posé.
 // Données FICTIVES en test.
 // ============================================================================
 
@@ -18,9 +20,18 @@ const OSTEO_COURRIER_BLOCS = [
   ['motif', 'Motif de consultation et plainte', true],
   ['rouges', 'Drapeaux rouges relevés', true],
   ['atcd', 'Antécédents, médicaments, imagerie', true],
-  ['exam', 'Examen clinique (tests de faible preuve exclus)', true],
+  ['exam', 'Examen clinique (sans les tests de faible preuve)', true],
   ['hyp', 'Hypothèse clinique fonctionnelle', true],
   ['trait', 'Traitement réalisé', true],
+  // Décochés par défaut, cochables à volonté.
+  [
+    'exam_c',
+    'Examen : ajouter tests de faible preuve [C], palpation et mentions [A]/[B]/[C]',
+    false,
+  ],
+  ['jaunes', 'Drapeaux jaunes, orange, bleus, noirs et STarT Back', false],
+  ['obs', 'Observation (constantes, morphologie) et silhouette 3D', false],
+  ['notes', 'Notes libres du praticien', false],
 ];
 
 // Destinataires : [id, libellé]. « medecin » = courrier médical ; « autre » = profession à écrire.
@@ -105,6 +116,37 @@ function _ocAtcd(d) {
   );
 }
 
+// Drapeaux jaunes (+ orange, bleus, noirs) et STarT Back : les drapeaux rouges ont leur bloc.
+function _ocJaunes(d) {
+  const jaunes = OSTEO_DRAPEAUX_JAUNES.filter((j) => d['os_yf_' + j[0]] === true).map((j) => j[1]);
+  const sb = _osteoStartBack(d);
+  let h = '';
+  if (jaunes.length) h += _orSous('Drapeaux jaunes') + _orListe(jaunes);
+  h +=
+    _orL('Précisions (drapeaux jaunes)', d.os_yf_prec) +
+    _orL('Drapeau orange', d.os_orange) +
+    _orL('Drapeaux bleus', d.os_bleu) +
+    _orL('Drapeaux noirs', d.os_noir);
+  if (sb.complet)
+    h += _orL(
+      'STarT Back',
+      'score ' +
+        sb.total +
+        '/9 (sous-score ' +
+        sb.sous +
+        '/5) — risque ' +
+        { faible: 'faible', moyen: 'moyen', eleve: 'élevé' }[sb.risque]
+    );
+  return h;
+}
+
+// Notes libres : le texte est repris même si la case « inclure dans le rapport » est décochée
+// (le praticien choisit ici, bloc par bloc).
+function _ocNotes(d) {
+  const t = String(d.os_notes_libres || '').trim();
+  return t ? '<div class="l" style="white-space:pre-wrap;">' + _oEsc(t) + '</div>' : '';
+}
+
 function _ocHyp(d) {
   let h = '';
   if (_orNonVide(d.os_hyp_p_cat) || _orNonVide(d.os_hyp_p_txt)) {
@@ -134,11 +176,15 @@ function _ocTrait(d) {
 }
 
 // Contenu (HTML) de chaque bloc du courrier ; '' = bloc vide (omis).
-function _osteoCourrierBloc(id, d) {
+function _osteoCourrierBloc(id, d, opts) {
   if (id === 'motif') return _ocMotif(d);
   if (id === 'rouges') return _ocRouges(d);
   if (id === 'atcd') return _ocAtcd(d);
-  if (id === 'exam') return _orSecExamen(d, true);
+  if (id === 'exam') return _orSecExamen(d, !(opts && opts.complet));
+  if (id === 'exam_c') return _orSecExamen(d, false);
+  if (id === 'jaunes') return _ocJaunes(d);
+  if (id === 'obs') return _orSecObservation(d, (opts && opts.silhouette) || null);
+  if (id === 'notes') return _ocNotes(d);
   if (id === 'hyp') return _ocHyp(d);
   if (id === 'trait') return _ocTrait(d);
   return '';
@@ -151,7 +197,9 @@ function _osteoCourrierHTML(d, p, prat, opts) {
   d = d || {};
   p = p || {};
   prat = prat || {};
-  const blocs = Array.isArray(opts.blocs) ? opts.blocs : OSTEO_COURRIER_BLOCS.map((b) => b[0]);
+  const blocs = Array.isArray(opts.blocs)
+    ? opts.blocs
+    : OSTEO_COURRIER_BLOCS.filter((b) => b[2]).map((b) => b[0]);
   const dateStr = opts.dateGeneration || new Date().toLocaleDateString('fr-FR');
   const nomPat = ((p.prenom || '') + ' ' + (p.nom || '')).trim();
   const dest = _ocDest(opts);
@@ -222,12 +270,19 @@ function _osteoCourrierHTML(d, p, prat, opts) {
   h +=
     '<div class="note">Mon bilan porte sur des troubles fonctionnels ; il ne constitue pas un diagnostic médical.</div></div>';
 
+  // « exam_c » complète l'examen : s'il est coché avec « exam », un seul bloc d'examen complet.
+  const examComplet = blocs.indexOf('exam_c') !== -1;
   OSTEO_COURRIER_BLOCS.filter((b) => blocs.indexOf(b[0]) !== -1).forEach((b) => {
-    const corps = _osteoCourrierBloc(b[0], d);
+    if (b[0] === 'exam_c' && blocs.indexOf('exam') !== -1) return;
+    const corps = _osteoCourrierBloc(b[0], d, {
+      complet: examComplet,
+      silhouette: opts.silhouette,
+    });
     if (!corps) return;
+    const titre = b[0] === 'exam_c' ? 'Examen clinique' : b[1];
     h +=
       '<div class="section"><div class="section-title"><div class="section-label">' +
-      _oEsc(b[1].replace(/ \(.*\)$/, '')) +
+      _oEsc(titre.replace(/ \(.*\)$/, '')) +
       '</div><div class="section-line"></div></div><div class="section-body">' +
       corps +
       '</div></div>';
@@ -413,6 +468,7 @@ function _osteoCourrierMaj() {
   const o = _osteoCourrierEtatForm();
   o.logo = ctx.logo;
   o.wordmark = ctx.wordmark;
+  o.silhouette = ctx.silhouette;
   const html = _osteoCourrierHTML(ctx.d, ctx.p, ctx.prat, o);
   zone.innerHTML = '';
   const iframe = document.createElement('iframe');
@@ -432,7 +488,7 @@ function _osteoCourrierMaj() {
   _osteoCourrierMajEtatPublie();
 }
 
-function _osteoCourrierOuvrir() {
+async function _osteoCourrierOuvrir() {
   const p = typeof currentPatient !== 'undefined' ? currentPatient : null;
   if (!p) {
     alert('Sélectionnez un patient');
@@ -444,7 +500,14 @@ function _osteoCourrierOuvrir() {
       (praticiens.find((pr) => pr.id == p.pratId) ||
         (praticiens.length === 1 ? praticiens[0] : null))) ||
     {};
+  let silhouette = null;
+  try {
+    silhouette = await _osteoRapportSilhouette(d, p);
+  } catch (_e) {
+    silhouette = null;
+  }
   _osteoCourrierCtx = {
+    silhouette: silhouette,
     d: d,
     p: p,
     prat: prat,
@@ -469,7 +532,7 @@ function _osteoCourrierOuvrir() {
         _oEsc(b[1]) +
         '</label>'
     ).join('') +
-    '<div style="font-size:11px;color:#6b7280;margin-top:4px;">Jamais inclus : notes libres, drapeaux jaunes, exercices, silhouette 3D.</div></div>' +
+    '<div style="font-size:11px;color:#6b7280;margin-top:4px;">Rien n’est exclu : les blocs sensibles sont décochés, cochez-les si vous le souhaitez.</div></div>' +
     '<div style="flex:1;min-width:240px;"><label style="font-weight:700;font-size:13px;">Destinataire</label>' +
     '<select id="oc-dest" class="inp" style="width:100%;margin:3px 0 4px;" onchange="_osteoCourrierDest()">' +
     OSTEO_COURRIER_DEST.map(
