@@ -100,6 +100,39 @@ describe('O4b courrier au médecin', () => {
     expect(rap).toContain('Palpation');
   });
 
+  it('rien n’est exclu : les blocs sensibles sont décochés par défaut et cochables', () => {
+    const { ctx } = monter();
+    const defauts = vm.runInContext(
+      'OSTEO_COURRIER_BLOCS.filter(function(b){return b[2];}).map(function(b){return b[0];})',
+      ctx
+    );
+    expect(defauts).toEqual(['motif', 'rouges', 'atcd', 'exam', 'hyp', 'trait']);
+    const tous = vm.runInContext('OSTEO_COURRIER_BLOCS.map(function(b){return b[0];})', ctx);
+    expect(tous).toEqual(expect.arrayContaining(['exam_c', 'jaunes', 'obs', 'notes']));
+    const notes = courrier(ctx, D, null, { blocs: ['notes'] });
+    expect(notes).toContain('NOTEPRIVEE');
+    expect(notes).toContain('Notes libres du praticien');
+    // le texte est repris même si la case « inclure dans le rapport » est décochée
+    expect(courrier(ctx, { ...D, os_notes_rapport: false }, null, { blocs: ['notes'] })).toContain(
+      'NOTEPRIVEE'
+    );
+    const jaunes = courrier(ctx, D, null, { blocs: ['jaunes'] });
+    expect(jaunes).toContain('JAUNEPRIVE');
+    expect(jaunes).toContain('Drapeaux jaunes');
+    expect(jaunes).not.toContain('Perte de poids');
+    const exam = courrier(ctx, D, null, { blocs: ['exam_c'] });
+    expect(exam).toContain('[C]');
+    expect(exam).toContain('procubitus');
+    expect(exam).toContain('Palpation');
+    expect(exam).toContain('Examen clinique');
+    // « exam » + « exam_c » : un seul bloc d’examen, complet
+    const deux = courrier(ctx, D, null, { blocs: ['exam', 'exam_c'] });
+    expect(deux).toContain('procubitus');
+    expect((deux.match(/class=\"section-label\"/g) || []).length).toBe(1);
+    // examen seul (défaut) : toujours sans [C]
+    expect(courrier(ctx, D, null, { blocs: ['exam'] })).not.toContain('procubitus');
+  });
+
   it('ne garde que les blocs cochés ; un bloc vide est omis', () => {
     const { ctx } = monter();
     const h = courrier(ctx, D, null, { blocs: ['motif'] });

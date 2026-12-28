@@ -55,6 +55,20 @@ test('courrier au médecin : blocs, exclusions, aperçu modifiable, PDF', async 
   await expect(page.getByRole('button', { name: '📤 Publier au patient' })).toBeVisible();
   await expect(page.locator('#oc-etat-publie')).toHaveText('');
   await page.screenshot({ path: testInfo.outputPath('courrier.png'), fullPage: true });
+  // rien n'est exclu : les blocs sensibles sont décochés mais cochables
+  for (const id of ['notes', 'jaunes', 'exam_c', 'obs']) {
+    await expect(page.locator('#oc-bloc-' + id)).not.toBeChecked();
+  }
+  await page.locator('#oc-bloc-notes').check();
+  await expect(cadre.locator('body')).toContainText('NOTEPRIVEE');
+  await page.locator('#oc-bloc-jaunes').check();
+  await expect(cadre.locator('body')).toContainText('JAUNEPRIVE');
+  await page.locator('#oc-bloc-exam_c').check();
+  await expect(cadre.locator('body')).toContainText('[C]');
+  await page.locator('#oc-bloc-notes').uncheck();
+  await page.locator('#oc-bloc-jaunes').uncheck();
+  await page.locator('#oc-bloc-exam_c').uncheck();
+  await expect(cadre.locator('body')).not.toContainText('NOTEPRIVEE');
   await page.locator('#oc-bloc-atcd').uncheck();
   await expect(cadre.locator('body')).not.toContainText('Appendicectomie');
   await page.locator('input[name="oc-urgence"][value="urgent"]').check();
