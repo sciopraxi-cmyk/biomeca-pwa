@@ -54,6 +54,7 @@ export default [
       'js/bilan-osteo-rapport.js',
       'js/bilan-osteo-courrier.js',
       'js/courrier-confrere.js',
+      'js/publier-patient.js',
       'js/storage.js',
       'js/admin.js',
     ],

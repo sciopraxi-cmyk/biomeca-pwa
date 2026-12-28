@@ -1,6 +1,7 @@
 /* global currentPatient, praticiens, nav, _accessPermetImpression, showAccessRestrictedModal, _portailHtmlRapportBrut, showPedicurieSection, showPodopediatrieSection, _pedLireNotes, _podoLireNotes */
+/* global _ccMajEtatPublie -- js/publier-patient.js */
 /* global OSTEO_COURRIER_DEST, OSTEO_COURRIER_URGENCES, _ocDest -- js/bilan-osteo-courrier.js */
-/* exported _ccOuvrir, _ccMaj, _ccDest, printCourrierConfrere, _ccLettreHTML, _ccDecouper, _ccCaseParDefaut, _ccRetour */
+/* exported _ccOuvrir, _ccMaj, _ccDest, printCourrierConfrere, _ccLettreHTML, _ccDecouper, _ccCaseParDefaut, _ccRetour, _ccCtx */
 // ============================================================================
 // Courrier à un confrère — bilans NON ostéo (lot O4d, démarré par le bilan SPORT).
 // Principe : le courrier reprend le rapport déjà affiché ; chaque SECTION du rapport devient une
@@ -108,10 +109,13 @@ function _ccDecouper(doc, mode) {
     // un titre qui en contient d'autres (ou englobe une section entière) n'est pas une section
     if (titre.querySelector && titre.querySelector(SEL_TITRE)) return;
     const morceaux = [titre.outerHTML];
+    const els = [titre];
     let n = titre.nextSibling;
     while (n && !contientTitre(n)) {
-      if (n.nodeType === 1) morceaux.push(n.outerHTML);
-      else if (n.nodeType === 3 && n.textContent.trim()) morceaux.push(_ccEsc(n.textContent));
+      if (n.nodeType === 1) {
+        morceaux.push(n.outerHTML);
+        els.push(n);
+      } else if (n.nodeType === 3 && n.textContent.trim()) morceaux.push(_ccEsc(n.textContent));
       n = n.nextSibling;
     }
     const html = morceaux.join('');
@@ -128,6 +132,7 @@ function _ccDecouper(doc, mode) {
       id: 's' + blocs.length,
       titre: libelle || 'Section ' + (blocs.length + 1),
       html: corps,
+      els: marque ? [marque] : els,
       defaut: _ccCaseParDefaut(libelle, corps),
     });
   });
@@ -175,11 +180,12 @@ function _ccBase(doc) {
   };
 }
 
-function _ccAjouter(res, titre, html) {
+function _ccAjouter(res, titre, html, els) {
   res.blocs.push({
     id: 's' + res.blocs.length,
     titre: titre || 'Section ' + (res.blocs.length + 1),
     html: html,
+    els: els || [],
     defaut: _ccCaseParDefaut(titre, html),
   });
 }
@@ -196,7 +202,7 @@ function _ccDecouperSections(doc) {
     )
       return;
     const lib = sec.querySelector('.section-label');
-    _ccAjouter(res, (lib ? lib.textContent : '').replace(/\s+/g, ' ').trim(), html);
+    _ccAjouter(res, (lib ? lib.textContent : '').replace(/\s+/g, ' ').trim(), html, [sec]);
   });
   return res;
 }
@@ -218,12 +224,14 @@ function _ccDecouperEnveloppes(doc) {
   unites.forEach((u) => {
     const titre = u.querySelector(_CC_SEL_TITRE) || u;
     let html = u.outerHTML;
+    const els = [u];
     if (u === titre) {
       // titre sans enveloppe : on prend les éléments qui le suivent jusqu'au titre suivant
       const morceaux = [html];
       let n = u.nextElementSibling;
       while (n && unites.indexOf(n) === -1 && !n.querySelector(_CC_SEL_TITRE)) {
         morceaux.push(n.outerHTML);
+        els.push(n);
         n = n.nextElementSibling;
       }
       html = morceaux.join('');
@@ -232,12 +240,13 @@ function _ccDecouperEnveloppes(doc) {
       let n = u.nextElementSibling;
       while (n && unites.indexOf(n) === -1 && !n.querySelector(_CC_SEL_TITRE)) {
         html += n.outerHTML;
+        els.push(n);
         n = n.nextElementSibling;
       }
     }
     const contenu = html.replace(titre.outerHTML, '');
     if (!_ccTexte(contenu) && !/<(img|svg|canvas|table)[\s>]/i.test(contenu)) return;
-    _ccAjouter(res, (titre.textContent || '').replace(/\s+/g, ' ').trim(), html);
+    _ccAjouter(res, (titre.textContent || '').replace(/\s+/g, ' ').trim(), html, els);
   });
   return res;
 }
@@ -422,6 +431,7 @@ function _ccMaj() {
   idoc.close();
   // Aperçu modifiable à la main avant impression (rien n'est enregistré).
   idoc.designMode = 'on';
+  if (typeof _ccMajEtatPublie === 'function') _ccMajEtatPublie();
 }
 
 // La page du courrier est créée à la demande (aucune balise ajoutée à index.html).
@@ -442,7 +452,13 @@ function _ccAssurerPage(cfg) {
     '<span style="font-weight:700;color:' +
     cfg.encre +
     ';">✉️ Courrier à un confrère</span>' +
-    '<div style="display:flex;gap:6px;"><button onclick="printCourrierConfrere()" class="no-print" style="background:' +
+    '<div style="display:flex;gap:6px;align-items:center;"><span id="cc-etat-publie" class="no-print" style="font-size:11px;color:var(--mut);"></span>' +
+    '<button onclick="_ccPublier()" class="no-print" style="background:#fff;color:' +
+    cfg.encre +
+    ';border:1px solid ' +
+    cfg.encre +
+    ';padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:700;">📤 Publier au patient</button>' +
+    '<button onclick="printCourrierConfrere()" class="no-print" style="background:' +
     cfg.encre +
     ';color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:700;">🖨️ Imprimer / PDF</button></div></div>' +
     '<div style="padding:14px 20px 0;max-width:860px;margin:0 auto;" id="courrier-confrere-form"></div>' +
@@ -498,6 +514,7 @@ async function _ccOuvrir(module) {
     p: p,
     prat: prat,
     src: src,
+    module: module,
     cssApp: cfg.cssApp ? _ccCssApp() : '',
     medecinFiche: p.medecinTraitant || '',
   };

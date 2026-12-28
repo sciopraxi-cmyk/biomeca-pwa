@@ -5099,7 +5099,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v398';
+const APP_BUILD = 'v399';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -39691,6 +39691,7 @@ const _PORTAIL_RAPPORTS = {
   posturo: 'Bilan postural',
   podopediatrie: 'Bilan podopédiatrie',
   pedicurie: 'Bilan pédicurie',
+  osteo: 'Bilan ostéopathique',
 };
 const _PORTAIL_ICONES = { devis: '📄', facture: '🧾', ordonnance: '💊', rapport: '📊' };
 const _PORTAIL_IMG_MAX = 800;
@@ -39871,6 +39872,11 @@ async function _portailHtmlRapportBrut(module) {
     if (!ifr || !ifr.contentDocument || !ifr.contentDocument.body || !ifr.contentDocument.body.innerHTML.trim()) return '';
     return '<!doctype html>' + ifr.contentDocument.documentElement.outerHTML;
   }
+  if (module === 'osteo') {
+    const ifr = document.querySelector('#rapport-osteo-body iframe');
+    if (!ifr || !ifr.contentDocument || !ifr.contentDocument.body || !ifr.contentDocument.body.innerHTML.trim()) return '';
+    return '<!doctype html>' + ifr.contentDocument.documentElement.outerHTML;
+  }
   if (module === 'sport') {
     const corps = document.getElementById('rpt-body');
     if (!corps || !corps.innerHTML.trim()) return '';
@@ -39928,31 +39934,9 @@ async function portailPublierRapport(module) {
     return;
   }
   const label = _PORTAIL_RAPPORTS[module] || 'Bilan';
-  if (!confirm('Publier ce rapport dans l\'espace de ' + (p.prenom || 'ce patient') + ' ?\n\nLe patient pourra le lire, photos comprises. Vous pourrez retirer l\'accès à tout moment depuis le bouton 🔑 de sa fiche.')) return;
-  try {
-    const brut = await _portailHtmlRapport(module);
-    if (!brut) { alert('Le rapport n\'est pas encore affiché. Ouvrez-le (onglet Rapport / Synthèse) puis réessayez.'); return; }
-    const html = await _portailPreparerHtml(brut, module === 'sport' ? _portailCssRapportSport() : '');
-    const chemin = await _portailDeposerFichier(p, html);
-    const jour = new Date().toISOString().slice(0, 10);
-    const ref = crypto.randomUUID();
-    const id = await _portailRpc('documents_partager_rapport', {
-      p_patient: p._cloudId, p_source_ref: ref, p_titre: label + ' du ' + _dateFr(jour), p_date: jour, p_chemin: chemin,
-    });
-    if (!id) { alert('Publication impossible : le patient n\'a pas d\'accès au portail.'); return; }
-    // Mémorise date + empreinte du rapport publié (petit objet dans la fiche, sans contenu) :
-    // sert à dire au praticien si la version publiée est dépassée.
-    try {
-      p.rapportsPublies = p.rapportsPublies || {};
-      p.rapportsPublies[module] = { date: jour, emp: _portailEmpreinteRapport(brut) };
-      if (typeof savePatients === 'function') savePatients();
-      _portailMajEtatRapports();
-    } catch (_e) { /* jamais bloquant */ }
-    alert('✅ Rapport publié : ' + (p.prenom || 'le patient') + ' le trouvera dans « Mes documents ».');
-  } catch (e) {
-    console.warn('[portail documents] publication :', e && e.message);
-    alert('Publication impossible pour le moment (' + (e && e.message ? e.message : 'erreur') + '). Rien n\'a été partagé. Réessayez.');
-  }
+  // Fenêtre de choix (js/publier-patient.js) : une case par section, aperçu intégré, avertissement.
+  // La publication elle-même (dépôt + partage) y est faite après le clic sur « Publier ».
+  await _pubOuvrir(module, p, label);
 }
 // ── Aperçu praticien : le portail vu comme le patient, sans code ──
 // Ouvre /patient/?apercu=<id fiche> dans un onglet ; cette page demande à Verticy le jeton du PRATICIEN
