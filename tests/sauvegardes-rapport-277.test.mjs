@@ -71,6 +71,27 @@ const VISUELS_NUS = {
 // ─── R. Les 12 scénarios et les 2 passages par nav ────────────────────────
 const impressions = [];
 // Chacun : 0 écriture, 0 dialogue, et le témoin de fin de chemin atteint.
+// Faux document de la fenêtre « Envoyer un mail » : un élément par sélecteur, retrouvable par le test.
+const DOC_MAIL = (() => {
+  const champs = {};
+  const champ = (sel) => (champs[sel] ??= element({ id: sel, focus() {}, remove() {} }));
+  const fenetre = element({
+    querySelector: champ,
+    addEventListener() {},
+    remove() {},
+  });
+  const document = {
+    createElement: (tag) =>
+      tag === 'a' ? element({ tag, click: () => journalMail.push('a.click') }) : fenetre,
+    getElementById: () => null,
+    addEventListener() {},
+    removeEventListener() {},
+    body: element(),
+  };
+  return { document, champ };
+})();
+const journalMail = [];
+
 const SCENARIOS = [
   {
     n: 'R1',
@@ -180,11 +201,18 @@ const SCENARIOS = [
   },
   {
     n: 'R12',
-    titre: 'Tous — « Envoyer par mail » (envoyerRapportMail)',
+    titre: 'Tous — « Envoyer un mail » (envoyerRapportMail)',
     page: 'pg-rapport',
-    reelles: ['envoyerRapportMail'],
-    jouer: (f) => f.envoyerRapportMail(),
-    temoin: 'a.click',
+    reelles: ['envoyerRapportMail', '_mailSignaturePraticien', '_mailObjetParDefaut', '_mailUrl'],
+    globales: { document: DOC_MAIL.document },
+    // Fenêtre « Envoyer un mail » : on l'ouvre, on saisit un destinataire, on valide.
+    jouer: (f) => {
+      f.envoyerRapportMail();
+      DOC_MAIL.champ('#mail-dest').value = 'patient@exemple.invalid';
+      DOC_MAIL.champ('#mail-ouvrir').onclick();
+      // Témoin de fin de chemin : le lien mailto a bien été cliqué.
+      expect(journalMail).toContain('a.click');
+    },
   },
   {
     n: 'N1',

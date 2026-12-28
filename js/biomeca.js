@@ -5099,7 +5099,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v392';
+const APP_BUILD = 'v393';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -25683,19 +25683,14 @@ async function printRapportPodopediatrie() {
   }
 }
 
-// #123 — Envoi du rapport par mail (approche mailto : ouvre le client mail du
-// praticien avec le patient pré-rempli en destinataire ; le praticien attache
-// le PDF lui-même. Aucune donnée de santé ne transite par notre serveur — RGPD).
-function envoyerRapportMail() {
+// « ✉️ Envoyer un mail » (remplace #123 « Envoyer par mail »). Fenêtre : destinataire (e-mail du patient,
+// modifiable), objet neutre, message libre JAMAIS prérempli, signature. Ouvre le client mail du praticien
+// (mailto) : rien ne transite par Verticy. L'envoi d'un rapport ou de données de santé par mail n'est pas
+// couvert par le HDS : l'objet ne parle plus de « bilan » et un avertissement reste affiché. Le nom
+// envoyerRapportMail est conservé (CSS du mode consultation, test #277 R12).
+function _mailSignaturePraticien() {
   var p = (typeof currentPatient !== 'undefined') ? currentPatient : null;
-  if (!p) { alert('Aucun patient sélectionné.'); return; }
-  var mail = (p.email || '').trim();
-  if (!mail) {
-    alert("⚠️ Aucune adresse e-mail n'est renseignée pour ce patient.\n\nAjoutez-la dans la fiche patient (Modifier) avant d'envoyer le rapport.");
-    return;
-  }
-  var nom = ((p.prenom || '') + ' ' + (p.nom || '')).trim();
-  var prat = (typeof praticiens !== 'undefined' && praticiens)
+  var prat = (p && typeof praticiens !== 'undefined' && praticiens)
     ? praticiens.find(function (pr) { return pr.id == p.pratId; }) : null;
   var sigLines = [];
   if (prat) {
@@ -25707,17 +25702,68 @@ function envoyerRapportMail() {
     if (prat.tel) sigLines.push('Tél : ' + prat.tel);
     if (prat.email) sigLines.push(prat.email);
   }
-  var signature = sigLines.length ? '\n' + sigLines.join('\n') : '';
-  var sujet = 'Votre bilan' + (nom ? ' — ' + nom : '');
-  var corps = 'Bonjour' + (p.prenom ? ' ' + p.prenom : '') + ',\n\n'
-    + 'Veuillez trouver ci-joint votre bilan.\n\n'
-    + "N'hésitez pas à me contacter pour toute question.\n\nCordialement,"
-    + signature;
-  var url = 'mailto:' + encodeURIComponent(mail)
-    + '?subject=' + encodeURIComponent(sujet)
+  return { lignes: sigLines, nom: (prat && (prat.cabinet || ((prat.prenom || '') + ' ' + (prat.nom || '')).trim())) || '' };
+}
+function _mailObjetParDefaut() {
+  var nom = _mailSignaturePraticien().nom;
+  return 'Message de ' + (nom || 'votre praticien');
+}
+function _mailUrl(dest, objet, message, avecSignature, autrePJ) {
+  var corps = String(message || '');
+  if (autrePJ) corps += (corps ? '\n\n' : '') + '(Pièce jointe à ajouter depuis votre ordinateur.)';
+  var sig = _mailSignaturePraticien().lignes;
+  if (avecSignature && sig.length) corps += (corps ? '\n\n' : '') + sig.join('\n');
+  return 'mailto:' + encodeURIComponent(String(dest || '').trim())
+    + '?subject=' + encodeURIComponent(objet || '')
     + '&body=' + encodeURIComponent(corps);
-  var a = document.createElement('a');
-  a.href = url; a.click();
+}
+function envoyerRapportMail() {
+  var p = (typeof currentPatient !== 'undefined') ? currentPatient : null;
+  if (!p) { alert('Aucun patient sélectionné.'); return; }
+  var ancien = document.getElementById('mail-modal');
+  if (ancien) ancien.remove();
+  var sig = _mailSignaturePraticien();
+  var m = document.createElement('div');
+  m.id = 'mail-modal';
+  m.className = 'no-print';
+  m.setAttribute('role', 'dialog');
+  m.setAttribute('aria-modal', 'true');
+  m.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px;';
+  var champ = 'width:100%;box-sizing:border-box;padding:8px;border:1px solid #9ca3af;background:#fff;color:#222;border-radius:6px;font-size:14px;font-family:inherit;';
+  m.innerHTML = '<div style="background:#fff;color:#222;border-radius:10px;max-width:560px;width:100%;max-height:96vh;overflow:auto;padding:18px 20px;">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><strong style="font-size:16px;">✉️ Envoyer un mail</strong>'
+    + '<button type="button" id="mail-fermer" aria-label="Fermer" style="background:none;border:none;font-size:20px;cursor:pointer;">✕</button></div>'
+    + '<div style="background:#fff7e6;border:1px solid #f0c36d;border-radius:6px;padding:8px 10px;font-size:12px;margin-bottom:10px;">⚠️ N’envoyez pas le rapport ni de données de santé par mail : cet envoi n’est pas couvert par l’hébergement de santé (HDS).</div>'
+    + '<label style="font-size:12px;font-weight:600;">À</label>'
+    + '<input id="mail-dest" type="email" autocomplete="off" style="' + champ + 'margin-bottom:8px;">'
+    + '<label style="font-size:12px;font-weight:600;">Objet</label>'
+    + '<input id="mail-objet" type="text" style="' + champ + 'margin-bottom:8px;">'
+    + '<label style="font-size:12px;font-weight:600;">Message</label>'
+    + '<textarea id="mail-message" rows="6" placeholder="Écrivez votre message (rendez-vous, demande de renseignement, rappel…). Pas de données de santé." style="' + champ + 'margin-bottom:8px;"></textarea>'
+    + '<label style="display:flex;gap:6px;align-items:flex-start;font-size:13px;margin-bottom:4px;"><input type="checkbox" id="mail-pj"> <span>Je joindrai un autre document moi-même<br><small style="color:#666;">Ajoutez-le depuis votre ordinateur dans le mail qui s’ouvre : le navigateur ne peut pas l’attacher.</small></span></label>'
+    + '<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-bottom:12px;"><input type="checkbox" id="mail-sig" checked' + (sig.lignes.length ? '' : ' disabled') + '> <span>Ajouter ma signature</span></label>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="mail-annuler">Annuler</button>'
+    + '<button type="button" class="btn" id="mail-ouvrir" style="background:var(--blue,#2563eb);color:#fff;border:none;">Ouvrir ma messagerie</button></div></div>';
+  document.body.appendChild(m);
+  if (!sig.lignes.length) m.querySelector('#mail-sig').checked = false;
+  m.querySelector('#mail-dest').value = (p.email || '').trim();
+  m.querySelector('#mail-objet').value = _mailObjetParDefaut();
+  var fermer = function () { document.removeEventListener('keydown', surTouche); m.remove(); };
+  var surTouche = function (e) { if (e.key === 'Escape') fermer(); };
+  document.addEventListener('keydown', surTouche);
+  m.querySelector('#mail-fermer').onclick = fermer;
+  m.querySelector('#mail-annuler').onclick = fermer;
+  m.addEventListener('click', function (e) { if (e.target === m) fermer(); });
+  m.querySelector('#mail-ouvrir').onclick = function () {
+    var dest = m.querySelector('#mail-dest').value.trim();
+    if (!dest) { m.querySelector('#mail-dest').focus(); m.querySelector('#mail-dest').style.borderColor = '#c00'; return; }
+    var url = _mailUrl(dest, m.querySelector('#mail-objet').value, m.querySelector('#mail-message').value,
+      m.querySelector('#mail-sig').checked, m.querySelector('#mail-pj').checked);
+    var a = document.createElement('a');
+    a.href = url; a.click();
+    fermer();
+  };
+  m.querySelector(m.querySelector('#mail-dest').value ? '#mail-message' : '#mail-dest').focus();
 }
 
 // ───────────────────────────────────────────
@@ -37937,7 +37983,7 @@ const _FAQ_DATA = [
     theme: '📄 Rapports',
     items: [
       { q: 'Comment générer et imprimer un rapport en PDF ?', a: "Dans le bilan, onglet <strong>Rapport</strong> : l'aperçu est fidèle au PDF final. Bouton Imprimer → choisissez « Enregistrer au format PDF » comme destination." },
-      { q: 'Comment envoyer un rapport par mail au patient ?', a: "Bouton <strong>✉️ Envoyer par mail</strong> dans l'onglet Rapport : votre messagerie s'ouvre pré-remplie. Joignez le PDF généré au préalable." },
+      { q: 'Comment écrire un mail au patient ?', a: "Bouton <strong>✉️ Envoyer un mail</strong> dans l'onglet Rapport : une fenêtre s'ouvre (destinataire, objet, message libre), puis votre messagerie. N'y mettez ni rapport ni données de santé (hors HDS) : pour partager un rapport, utilisez <strong>📤 Publier au patient</strong>." },
       { q: 'Comment ajouter mon logo sur les rapports ?', a: "Onglet <strong>Praticiens</strong> → ✏️ sur votre fiche → <strong>🖼️ Choisir une image</strong> (PNG/JPEG). Le logo apparaît au centre de l'en-tête des quatre types de rapports, à côté du logo Verticy." },
       { q: 'Pourquoi une image manque-t-elle dans mon rapport ?', a: "Un dessin effacé n'apparaît volontairement pas (schéma vierge = pas d'information). Si une mention rouge signale une image non chargée, vérifiez votre connexion puis régénérez le rapport." },
     ],
