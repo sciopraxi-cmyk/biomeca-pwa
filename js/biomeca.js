@@ -5099,7 +5099,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v399';
+const APP_BUILD = 'v400';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -7267,6 +7267,12 @@ async function deletePatient(i) {
   if(pwaUser?.id) {
     const r = await deletePatientFolder(pwaUser.id, patient.id);
     if(!r.ok) console.warn('[deletePatient] Storage cleanup failed:', r.error);
+  }
+  // Rapports/courriers publiés au patient (portail) : purgés AVANT la ligne `patients` (la règle de
+  // suppression vérifie que la fiche est la vôtre). Best-effort, comme les photos.
+  if(patient._cloudId && typeof deletePatientDocumentsPublies === 'function') {
+    const rd = await deletePatientDocumentsPublies(patient._cloudId);
+    if(!rd.ok) console.warn('[deletePatient] documents publiés non purgés:', rd.error);
   }
   if(currentPatient && currentPatient.id===patient.id) currentPatient=null;
   patients.splice(i,1);

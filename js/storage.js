@@ -181,6 +181,36 @@ async function deletePatientFolder(userId, patientId) {
   return _deleteFolderRecursive(`${userId}/${patientId}`);
 }
 
+// Purge des rapports/courriers PUBLIÉS au patient (bucket patient-documents, dossier = id de la fiche cloud).
+// À appeler AVANT la suppression de la ligne `patients` (la politique de suppression vérifie que la fiche
+// appartient au praticien). Ne vise que le dossier de CETTE fiche. Retourne { ok, deleted } ou { ok:false, error }.
+async function deletePatientDocumentsPublies(cloudId) {
+  const id = String(cloudId || '');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: true, deleted: 0 };
+  try {
+    const liste = await authFetch(`${SUPA_URL}/storage/v1/object/list/patient-documents`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefix: id, limit: 1000, offset: 0 }),
+    });
+    if (!liste.ok) return { ok: false, error: `List ${liste.status}` };
+    const items = await liste.json();
+    const chemins = (Array.isArray(items) ? items : [])
+      .filter((f) => f && f.id)
+      .map((f) => `${id}/${f.name}`);
+    if (!chemins.length) return { ok: true, deleted: 0 };
+    const del = await authFetch(`${SUPA_URL}/storage/v1/object/patient-documents`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefixes: chemins }),
+    });
+    if (!del.ok) return { ok: false, error: `Delete ${del.status}` };
+    return { ok: true, deleted: chemins.length };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+}
+
 // Supprime toutes les photos d'un bilan sport archivé (Task #53 PR B2).
 // Inclut les fichiers orphelins issus de remplacements de photos dans ce bilan.
 async function deleteSportBilanFolder(userId, patientId, bilanId) {

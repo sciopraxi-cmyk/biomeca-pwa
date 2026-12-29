@@ -9,18 +9,18 @@ import {
   PAR_ID,
   decrire,
   nettoyerValeurs,
-} from './parametres.js?v=v399';
-import { creerMoteur, VUES } from './moteur.js?v=v399';
-import { interpreter, EXEMPLES } from './dictee.js?v=v399';
+} from './parametres.js?v=v400';
+import { creerMoteur, VUES } from './moteur.js?v=v400';
+import { interpreter, EXEMPLES } from './dictee.js?v=v400';
 import {
   evaluer,
   htmlHypothese,
   htmlPrudence,
   htmlSynthese,
   reglesManuelles,
-} from './mecanismes.js?v=v399';
-import { evaluerProfil, htmlProfil } from './chaines.js?v=v399';
-import { calculerReprise } from './reprise-4vues.js?v=v399';
+} from './mecanismes.js?v=v400';
+import { evaluerProfil, htmlProfil } from './chaines.js?v=v400';
+import { calculerReprise } from './reprise-4vues.js?v=v400';
 
 const CSS = `
 .m3d{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
