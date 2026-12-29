@@ -2,7 +2,11 @@
 -- Un 3e type de questionnaire, « osteo » (adulte seulement) : choisi quand le RDV de l'agenda est un RDV ostéopathie,
 -- visible par le patient TOUT DE SUITE (visible_des vide), au lieu de J-3. Les types adulte/enfant ne changent pas.
 -- À appliquer sur Supabase (SQL Editor) AVANT de se servir de l'application v401.
-ALTER TABLE public.questionnaires_patient DROP CONSTRAINT IF EXISTS questionnaires_patient_type_check;
+DO $$ DECLARE c text; BEGIN
+  FOR c IN SELECT conname FROM pg_constraint WHERE conrelid = 'public.questionnaires_patient'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%''adulte''%' LOOP
+    EXECUTE format('ALTER TABLE public.questionnaires_patient DROP CONSTRAINT %I', c);
+  END LOOP;
+END $$;
 ALTER TABLE public.questionnaires_patient ADD CONSTRAINT questionnaires_patient_type_check CHECK (type IN ('adulte', 'enfant', 'osteo'));
 
 CREATE OR REPLACE FUNCTION public.questionnaire_valider(p_type text, p_rep jsonb) RETURNS jsonb
