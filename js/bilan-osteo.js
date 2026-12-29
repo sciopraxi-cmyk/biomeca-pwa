@@ -1,4 +1,5 @@
 /* global _osteoHtmlObservation, _osteoHtmlExamen, _osteoHtmlMesures, _osteoHtmlSynthese, _osteoHtmlTraitement, _osteoHtmlProgramme, _osteoLireProgramme, _osteoEcrireProgramme, _osteoMajExamen, _osteoMajSilhouette, _osteoMajMesures, _osteoMajSynthese, _osteoMajTraitement, _osteoInfobulle, OSTEO_DESCRIPTIONS -- js/bilan-osteo-examen.js / js/bilan-osteo-o3.js (chargés après ce fichier) */
+/* global _qstInjecterBouton -- js/biomeca.js */
 /* global currentPatient, patients, savePatients, selectPatient, nav, renderPatientList, showAccessRestrictedModal, _etatSauvegarde, _updateBilanHeaders, _todayISO, _progMonter */
 /* global _intentionalReduction:writable */
 /* exported _intentionalReduction, _osteoLireDOM, creerBilanOsteo, ouvrirBilanOsteo, abandonnerBilanOsteo, finalizeBilanOsteo, supprimerBilanOsteo, saveOsteoBilan, showOsteoSection, syncOpenedBilanOsteoToHistory */
@@ -968,6 +969,8 @@ function loadOsteoBilan() {
   _osteoEcrireProgramme(d);
   corps.dataset.charge = '1';
   _osteoMajAffichages();
+  // Bouton « Intégrer le questionnaire » (anamnèse du patient), seulement sur le bilan en cours.
+  if (typeof _qstInjecterBouton === 'function') _qstInjecterBouton('osteo');
 }
 
 // Appelée par nav('pg-osteo').

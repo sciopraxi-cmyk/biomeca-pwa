@@ -307,7 +307,157 @@ const ENFANT = [
   },
 ];
 
-export const MODELES = { adulte: ADULTE, enfant: ENFANT };
+// ── Questionnaire d'anamnèse OSTÉO (adulte) : mots simples, mêmes clés que la liste blanche SQL (portail-questionnaire-osteo.sql). ──
+const ZONES_OSTEO = [
+  { v: 'tete_machoire', l: 'Tête, mâchoire' },
+  { v: 'cou', l: 'Cou, nuque' },
+  { v: 'epaule', l: 'Épaule' },
+  { v: 'bras_coude', l: 'Bras, coude' },
+  { v: 'poignet_main', l: 'Poignet, main' },
+  { v: 'haut_dos', l: 'Haut du dos' },
+  { v: 'milieu_dos', l: 'Milieu du dos' },
+  { v: 'bas_dos', l: 'Bas du dos' },
+  { v: 'thorax', l: 'Thorax, côtes' },
+  { v: 'ventre', l: 'Ventre' },
+  { v: 'bassin_fesse', l: 'Bassin, fesse' },
+  { v: 'hanche', l: 'Hanche' },
+  { v: 'genou', l: 'Genou' },
+  { v: 'cheville_pied', l: 'Cheville, pied' },
+  { v: 'autre', l: 'Autre' },
+];
+const ALERTES_OSTEO = [
+  { v: 'fievre_fatigue', l: 'Fièvre ou grande fatigue inhabituelle' },
+  { v: 'perte_poids', l: 'Perte de poids sans raison' },
+  { v: 'douleur_repos', l: 'Douleur qui ne diminue jamais, même au repos' },
+  { v: 'fourmillements', l: 'Engourdissements ou fourmillements' },
+  { v: 'perte_force', l: 'Perte de force dans un bras ou une jambe' },
+  { v: 'sphincters', l: 'Troubles urinaires ou digestifs nouveaux' },
+  { v: 'vertiges_tete', l: 'Vertiges ou maux de tête inhabituels' },
+  { v: 'anticoagulants', l: 'Je prends des anticoagulants' },
+  { v: 'corticoides', l: 'Je prends des corticoïdes au long cours' },
+  { v: 'osteoporose', l: 'Ostéoporose' },
+  { v: 'cancer', l: 'Antécédent de cancer' },
+];
+const OSTEO = [
+  {
+    titre: 'Votre consultation',
+    questions: [
+      q(
+        'osteo_motif_txt',
+        'texte',
+        'Pourquoi consultez-vous ? Décrivez votre problème avec vos mots',
+        {
+          long: true,
+        }
+      ),
+      q('osteo_depuis_txt', 'texte', 'Depuis quand ? (date ou durée)'),
+      q('osteo_debut', 'choix', 'Cela a commencé…', {
+        options: [
+          { v: 'brutal', l: 'Brutalement' },
+          { v: 'progressif', l: 'Progressivement' },
+        ],
+      }),
+      q(
+        'osteo_declencheur_txt',
+        'texte',
+        'Un événement l’a-t-il déclenché ? (chute, effort, accident…)'
+      ),
+      q('osteo_evolution', 'choix', 'Aujourd’hui, c’est…', {
+        options: [
+          { v: 'mieux', l: 'Mieux qu’au début' },
+          { v: 'stable', l: 'Pareil' },
+          { v: 'pire', l: 'Pire' },
+        ],
+      }),
+    ],
+  },
+  {
+    titre: 'Votre douleur',
+    questions: [
+      q('douleur', 'oui_non', 'Avez-vous mal en ce moment ?', { options: OUI_NON }),
+      q('douleur_zones', 'multi', 'Où avez-vous mal ?', {
+        options: ZONES_OSTEO,
+        si: { cle: 'douleur', egal: 'oui' },
+      }),
+      q('douleur_quand', 'multi', 'Quand ?', {
+        options: QUAND,
+        si: { cle: 'douleur', egal: 'oui' },
+      }),
+      q('eva', 'eva', 'Intensité de la douleur, de 0 (aucune) à 10 (insupportable)', {
+        si: { cle: 'douleur', egal: 'oui' },
+      }),
+      q(
+        'osteo_traitements_essayes_txt',
+        'texte',
+        'Qu’avez-vous déjà essayé, et quel effet cela a eu ?'
+      ),
+    ],
+  },
+  {
+    titre: 'Votre santé',
+    fiche: ['antecedents', 'examens'],
+    questions: [
+      q('atcd_traumatiques_txt', 'texte', 'Accidents, chutes, fractures passés'),
+      q('atcd_chirurgicaux_txt', 'texte', 'Opérations'),
+      q('atcd_medicaux_txt', 'texte', 'Maladies ou problèmes de santé'),
+      q('atcd_familiaux_txt', 'texte', 'Antécédents familiaux à signaler'),
+      q('chg_traitements_txt', 'texte', 'Médicaments que vous prenez'),
+      q('allergies_txt', 'texte', 'Allergies'),
+      q('chg_examens', 'multi', 'Des examens déjà faits pour ce problème ?', {
+        options: EXAMENS_ADULTE.filter((o) => o.v !== 'podoscopie'),
+      }),
+      q('chg_examens_txt', 'texte', 'Précisez (date, résultat)', {
+        si: { cle: 'chg_examens', rempli: true },
+      }),
+    ],
+  },
+  {
+    titre: 'Signes à nous signaler',
+    questions: [
+      q('osteo_alertes', 'multi', 'Cochez ce qui vous concerne', { options: ALERTES_OSTEO }),
+      q('osteo_alertes_txt', 'texte', 'Précisez', { si: { cle: 'osteo_alertes', rempli: true } }),
+      q('osteo_grossesse', 'oui_non', 'Êtes-vous enceinte ou en post-partum ?', {
+        options: OUI_NON,
+      }),
+    ],
+  },
+  {
+    titre: 'Votre quotidien',
+    fiche: ['poids_taille', 'metier'],
+    questions: [
+      q('poids', 'nombre', 'Votre poids (kg)', { min: 1, max: 400, fiche: 'poids' }),
+      q('taille', 'nombre', 'Votre taille (cm)', { min: 30, max: 250, fiche: 'taille' }),
+      q('metier_txt', 'texte', 'Votre métier', { fiche: 'metier' }),
+      q('position', 'choix', 'Dans la journée, vous êtes plutôt…', {
+        options: [
+          { v: 'assis', l: 'Assis' },
+          { v: 'debout', l: 'Debout' },
+          { v: 'marche', l: 'En marche' },
+          { v: 'mixte', l: 'Un peu de tout' },
+        ],
+      }),
+      q('osteo_sommeil_txt', 'texte', 'Votre sommeil'),
+      q('osteo_stress_txt', 'texte', 'Votre stress'),
+      q('sport_pratique', 'oui_non', 'Pratiquez-vous un sport ?', {
+        options: OUI_NON,
+        fiche: 'sport_oui',
+      }),
+      q('sport_txt', 'texte', 'Quel(s) sport(s) ?', {
+        si: { cle: 'sport_pratique', egal: 'oui' },
+        fiche: 'sport',
+      }),
+      q('sport_freq_txt', 'texte', 'Combien de fois par semaine ?', {
+        si: { cle: 'sport_pratique', egal: 'oui' },
+      }),
+    ],
+  },
+  {
+    titre: 'Pour votre praticien',
+    questions: [q('notes_txt', 'texte', 'Autre chose à nous dire ?', { long: true })],
+  },
+];
+
+export const MODELES = { adulte: ADULTE, enfant: ENFANT, osteo: OSTEO };
 
 export function modeleDe(type) {
   return MODELES[type] || null;

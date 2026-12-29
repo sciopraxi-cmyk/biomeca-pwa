@@ -14,6 +14,7 @@ const FONCTIONS = [
   '_rdvActesEligibles',
   '_rdvMotifsPropose',
   '_rdvSansEnvoi',
+  '_rdvEstOsteo',
   '_rdvOrganiser',
   '_rdvResume',
   '_rdvTexteMail',
