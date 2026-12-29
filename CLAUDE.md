@@ -1294,6 +1294,27 @@ et podopédiatrie (PR #363). Le scan n'est **jamais conservé** : le bilan enreg
 - **Pas fait** : silhouette 3D du mannequin morphostatique (onglet 4, lecture seule), publication du programme au portail (O4), rapport
   ostéo (reprendra unipodal/Romberg), O5 (pédiatrie), O6 (dictée IA après HDS).
 
+## Bilan ostéopathique O4, courriers, mail, tampon, avis, publication au patient — acquis (PR #407 à #415)
+
+- **Courrier à un confrère** : ostéo (O4b, `js/bilan-osteo-courrier.js`) ; sport, posturo, pédicurie, podopédiatrie
+  (O4d, `js/courrier-confrere.js`, `CC_MODULES`, 3 modes de découpage `titres` / `sections` / `enveloppes`).
+  Une case par section ; **règle : rien n'est exclu d'office** (mentions internes, notes, photos) : décoché par défaut mais
+  cochable par le praticien. Le CSS `.rp-*` du rapport est réinjecté (`_ccCssApp`) pour que les photos restent côte à côte.
+- **« Envoyer un mail »** (#408) : fenêtre destinataire / objet neutre / message libre, sur tous les bilans.
+- **Facture** (#409, #410) : tampon rouge « ACQUITTÉE » ou bandeau « NON RÉGLÉE » ; avis « facturation électronique » avec dates
+  officielles. Points ouverts : échéance de facture absente de la base ; texte de l'avis à faire valider par l'expert-comptable.
+- **« Publier au patient »** (#407, #414, `js/publier-patient.js`) : sur les 5 bilans, deux boutons (rapport, courrier).
+  Rapport : fenêtre « Que voulez-vous montrer à … ? » avec une case par section, aperçu intégré (même fonction `_pubConstruire`
+  que le document publié), avertissement. Notes du praticien et sections de photos décochées par défaut, jamais retirées d'office.
+  Courrier : cases du courrier + confirmation avec avertissement. Chaque publication ajoute une ligne (historique conservé).
+  Ne pas ajouter de balise à `index.html` (structure #268 figée) : le bouton du rapport ostéo est inséré par script.
+- **Purge RGPD** (#415) : « Supprimer ce patient » supprime aussi le dossier `patient-documents/<id fiche>/` (`deletePatientDocumentsPublies`,
+  `js/storage.js`), AVANT la ligne `patients`. Politique SQL `pd_praticien_delete` (migration `portail-purge-documents-publies.sql`,
+  appliquée sur Supabase). Les fichiers de patients déjà supprimés avant ce correctif restent orphelins (inventaire à faire).
+- **Tests** : `npm run test:rapide` (sans le noyau 3D, ~5 min) pour le quotidien ; suite complète (~18 min) avant chaque PR.
+  Un test réel (patient FICTIF, compte portail de test) valide la publication ; le nettoyage ne peut pas retirer les comptes
+  techniques de patient (aucune action « supprimer » dans `patient-compte`).
+
 ## Fin de tâche : mise à jour de la documentation
 
 À **chaque fin de tâche** (ou lot de tâches), mettre à jour **CLAUDE.md** (règles et
