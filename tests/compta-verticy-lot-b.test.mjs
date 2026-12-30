@@ -5,6 +5,8 @@ import {
   ventiler,
   lignesCompactes,
   typePaiement,
+  abonnementDeFacture,
+  priceIdDeLigne,
 } from '../supabase/functions/stripe-webhook/compta.ts';
 const src = readFileSync(
   new URL('../supabase/functions/stripe-webhook/index.ts', import.meta.url),
