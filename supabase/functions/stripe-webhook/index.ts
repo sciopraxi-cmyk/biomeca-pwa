@@ -11,7 +11,13 @@
 
 import Stripe from 'https://esm.sh/stripe@14?target=deno&deno-std=0.168.0&no-check';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { ventiler, lignesCompactes, typePaiement, abonnementDeFacture, priceIdDeLigne } from './compta.ts';
+import {
+  ventiler,
+  lignesCompactes,
+  typePaiement,
+  abonnementDeFacture,
+  priceIdDeLigne,
+} from './compta.ts';
 
 // Price IDs Stripe — dupliqués depuis js/biomeca.js. La source de vérité reste
 // le Stripe Dashboard ; ces IDs sont les mêmes que ceux utilisés côté client
@@ -534,12 +540,14 @@ async function enregistrerPaiement(ligne: Record<string, unknown>) {
   const { error } = await supabaseAdmin
     .from('paiements_verticy')
     .upsert(ligne, { onConflict: 'stripe_objet_id,type', ignoreDuplicates: true });
-  if (error) console.error('paiements_verticy upsert failed', { objet: ligne.stripe_objet_id, error });
+  if (error)
+    console.error('paiements_verticy upsert failed', { objet: ligne.stripe_objet_id, error });
 }
 
 async function handleInvoicePaid(invoice: Stripe.Invoice, live: boolean) {
   if (!invoice.amount_paid || invoice.amount_paid <= 0) return;
-  const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id ?? null;
+  const customerId =
+    typeof invoice.customer === 'string' ? invoice.customer : (invoice.customer?.id ?? null);
   const email = invoice.customer_email ?? null;
   const clientId = await clientVerticyId(customerId, email, {
     nom: invoice.customer_name,
@@ -547,7 +555,9 @@ async function handleInvoicePaid(invoice: Stripe.Invoice, live: boolean) {
     telephone: invoice.customer_phone,
   });
   const lines = invoice.lines?.data ?? [];
-  const ident = identifyFormule(lines.map((l) => priceIdDeLigne(l)).filter((x): x is string => !!x));
+  const ident = identifyFormule(
+    lines.map((l) => priceIdDeLigne(l)).filter((x): x is string => !!x)
+  );
   const v = ventiler(invoice.amount_paid);
   const sub = abonnementDeFacture(invoice);
   await enregistrerPaiement({
@@ -561,7 +571,9 @@ async function handleInvoicePaid(invoice: Stripe.Invoice, live: boolean) {
     montant_ttc_cents: v.ttc,
     montant_ht_cents: v.ht,
     tva_cents: v.tva,
-    paye_le: new Date((invoice.status_transitions?.paid_at ?? invoice.created) * 1000).toISOString(),
+    paye_le: new Date(
+      (invoice.status_transitions?.paid_at ?? invoice.created) * 1000
+    ).toISOString(),
     lignes: lignesCompactes(lines),
     mode_test: !live,
   });
@@ -571,7 +583,8 @@ async function handleInvoicePaid(invoice: Stripe.Invoice, live: boolean) {
 async function handleCheckoutPaiementUnique(session: Stripe.Checkout.Session, live: boolean) {
   if (session.mode !== 'payment' || session.invoice || !session.amount_total) return;
   if (session.payment_status !== 'paid') return;
-  const customerId = typeof session.customer === 'string' ? session.customer : session.customer?.id ?? null;
+  const customerId =
+    typeof session.customer === 'string' ? session.customer : (session.customer?.id ?? null);
   const email = session.customer_email || session.customer_details?.email || null;
   const clientId = await clientVerticyId(customerId, email, {
     nom: session.customer_details?.name,
@@ -595,7 +608,8 @@ async function handleCheckoutPaiementUnique(session: Stripe.Checkout.Session, li
 
 async function handleChargeRefunded(charge: Stripe.Charge, live: boolean) {
   if (!charge.amount_refunded || charge.amount_refunded <= 0) return;
-  const customerId = typeof charge.customer === 'string' ? charge.customer : charge.customer?.id ?? null;
+  const customerId =
+    typeof charge.customer === 'string' ? charge.customer : (charge.customer?.id ?? null);
   const email = charge.billing_details?.email ?? charge.receipt_email ?? null;
   const clientId = await clientVerticyId(customerId, email, {
     nom: charge.billing_details?.name,
@@ -626,7 +640,10 @@ async function compta(fn: () => Promise<void>) {
   try {
     await fn();
   } catch (err) {
-    console.error('compta Verticy: erreur ignorée', err instanceof Error ? err.message : String(err));
+    console.error(
+      'compta Verticy: erreur ignorée',
+      err instanceof Error ? err.message : String(err)
+    );
   }
 }
 
@@ -666,14 +683,18 @@ Deno.serve(async (req) => {
   try {
     switch (event.type) {
       case 'checkout.session.completed':
-        await compta(() => handleCheckoutPaiementUnique(event.data.object as Stripe.Checkout.Session, event.livemode));
+        await compta(() =>
+          handleCheckoutPaiementUnique(event.data.object as Stripe.Checkout.Session, event.livemode)
+        );
         await handleCheckoutCompleted(event.data.object as Stripe.Checkout.Session);
         break;
       case 'invoice.paid':
         await compta(() => handleInvoicePaid(event.data.object as Stripe.Invoice, event.livemode));
         break;
       case 'charge.refunded':
-        await compta(() => handleChargeRefunded(event.data.object as Stripe.Charge, event.livemode));
+        await compta(() =>
+          handleChargeRefunded(event.data.object as Stripe.Charge, event.livemode)
+        );
         break;
       case 'customer.subscription.deleted':
         await handleSubscriptionDeleted(event.data.object as Stripe.Subscription);
