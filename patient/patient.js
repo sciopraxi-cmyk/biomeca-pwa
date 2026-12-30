@@ -2199,7 +2199,9 @@ async function ouvrirQuestionnaire() {
     ? 'Vos réponses sont envoyées. Vous pouvez les modifier jusqu’au rendez-vous.'
     : qEtat.type === 'enfant'
       ? 'Ces questions aident votre praticien à préparer le rendez-vous de votre enfant. Répondez simplement ; tout est facultatif.'
-      : 'Ces questions aident votre praticien à préparer votre rendez-vous. Répondez simplement ; tout est facultatif.';
+      : qEtat.type === 'osteo'
+        ? 'Ces questions aident votre ostéopathe à préparer votre rendez-vous. Répondez simplement ; tout est facultatif. En cas de douleur dans la poitrine, de difficulté à respirer ou de faiblesse soudaine, n’attendez pas : appelez le 15.'
+        : 'Ces questions aident votre praticien à préparer votre rendez-vous. Répondez simplement ; tout est facultatif.';
   $('btn-questionnaire-envoyer').hidden = false;
   $('btn-questionnaire-envoyer').disabled = false;
   dessinerQuestionnaire();

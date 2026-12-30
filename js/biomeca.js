@@ -2077,7 +2077,7 @@ const AG_PALETTE = [
 const AG_DEFAUT_GOOGLE = [0, 1, 2, 3, 6];
 const AG_DEFAUT_APPLE = 4;
 const AG_DEFAUT_DOCTOLIB = 5;
-const AG_MOTIFS = ['Première consultation', 'Consultation de suivi', 'Bilan podologique', 'Semelles orthopédiques', 'Contrôle semelles', 'Soin de pédicurie', 'Visite à domicile'];
+const AG_MOTIFS = ['Première consultation', 'Consultation de suivi', 'Bilan podologique', 'Semelles orthopédiques', 'Contrôle semelles', 'Soin de pédicurie', 'Consultation ostéopathique', 'Visite à domicile'];
 
 function _agPrat() {
   return Array.isArray(praticiens) && praticiens[0] ? praticiens[0] : null;
@@ -5099,7 +5099,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v400';
+const APP_BUILD = 'v401';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -23274,6 +23274,13 @@ function _todayISO() {
 }
 
 const _FICHE_PREFILL = {
+  // Ostéo : pas de pré-remplissage depuis la fiche ici (fait par _osteoPrefill) ; sert au bouton « Intégrer le questionnaire ».
+  osteo: {
+    enCours: () => currentPatient?.currentBilanOsteoSousType != null && currentOpenedBilanOsteoIdx == null,
+    data: () => currentPatient?.bilanDataOsteo || {},
+    el: () => null,
+    fields: [],
+  },
   sport: {
     enCours: () => currentPatient?.currentBilanSportSousType != null,
     data: () => currentPatient?.bilanData || {},
@@ -39002,7 +39009,7 @@ async function _portailChargerQuestionnaire(idx) {
     if (!cible) return;
     const q = (Array.isArray(l) ? l : []).find(function (x) { return !x.integre_at && !x.retire_at; });
     if (q) {
-      cible.innerHTML = '<div>📋 Questionnaire ' + (q.type === 'enfant' ? 'enfant' : 'adulte') + ' envoyé le ' + _escHtml(_portailDateHeureFr(q.envoye_at)) +
+      cible.innerHTML = '<div>📋 Questionnaire ' + (q.type === 'enfant' ? 'enfant' : q.type === 'osteo' ? 'ostéo' : 'adulte') + ' envoyé le ' + _escHtml(_portailDateHeureFr(q.envoye_at)) +
         (q.rdv_at ? ' · modifiable par le patient jusqu\u2019au ' + _escHtml(_portailDateHeureFr(q.rdv_at)) : '') + '</div>' +
         '<div style="margin-top:4px;color:' + (q.rempli_at ? 'var(--green)' : 'var(--mut)') + ';">' +
         (q.rempli_at ? '✅ Rempli le ' + _escHtml(_portailDateHeureFr(q.rempli_at)) + (q.modifie_at ? ' (modifié le ' + _escHtml(_portailDateHeureFr(q.modifie_at)) + ')' : '') : '⏳ En attente du patient') + '</div>' +
@@ -39197,6 +39204,21 @@ function _qstFaits(M, q) {
   F.premature = r.premature;
   F.terme = typeof r.terme_sa === 'number' ? r.terme_sa : undefined;
   F.notes = T('notes_txt');
+  F.osteo = {
+    motif: T('osteo_motif_txt'),
+    depuis: T('osteo_depuis_txt'),
+    debut: r.osteo_debut,
+    declencheur: T('osteo_declencheur_txt'),
+    evolution: r.osteo_evolution,
+    essaye: T('osteo_traitements_essayes_txt'),
+    alertes: arr('osteo_alertes'),
+    alertesTxt: T('osteo_alertes_txt'),
+    grossesse: r.osteo_grossesse,
+    sommeil: T('osteo_sommeil_txt'),
+    stress: T('osteo_stress_txt'),
+    zones: labs('douleur_zones').join(', '),
+    moments: labs('douleur_quand').join(', '),
+  };
   return F;
 }
 const _QST_PODO_MOTIF = { douleur: 'podo_motif_douleur', pieds_plats: 'podo_motif_piedsplats', dedans_dehors: 'podo_motif_deformation', deformation: 'podo_motif_deformation', pointe: 'podo_motif_pointes', chutes: 'podo_motif_chutes', suivi: 'podo_motif_suivi', avis_parental: 'podo_motif_parentale', autre: 'podo_motif_autre' };
@@ -39218,7 +39240,7 @@ function _qstPlan(M, module, q, lire, fiche) {
   const hors = [];
   const travail = {};
   const cur = function (champ) { if (!(champ in travail)) travail[champ] = lire(champ, 'texte'); return travail[champ]; };
-  const NOTES = { sport: 'notes_generales', posturo: 'po-notes', podopediatrie: 'podo_notes_generales', pedicurie: 'ped_notes_generales' }[module];
+  const NOTES = { osteo: 'os_attentes', sport: 'notes_generales', posturo: 'po-notes', podopediatrie: 'podo_notes_generales', pedicurie: 'ped_notes_generales' }[module];
   // Tout ce qui n'a pas de case dédiée est écrit dans « Notes complémentaires » (une ligne par information) : plus rien à saisir à la main.
   // Repli (« hors ») seulement si le champ de notes lui-même est introuvable à l'écran.
   const absent = function (libelle, valeur, champ) {
@@ -39232,7 +39254,7 @@ function _qstPlan(M, module, q, lire, fiche) {
     const apres = _qstAjouter(avant, ligne, '\n', sfx);
     if (apres === null) return;
     travail[NOTES] = apres;
-    bilan.push({ genre: 'texte', champ: NOTES, libelle: 'Notes complémentaires', avant: String(avant || ''), apres: apres });
+    bilan.push({ genre: 'texte', champ: NOTES, libelle: module === 'osteo' ? 'Attentes du patient' : 'Notes complémentaires', avant: String(avant || ''), apres: apres });
   };
   const txt = function (champ, libelle, info, o) {
     o = o || {};
@@ -39300,7 +39322,43 @@ function _qstPlan(M, module, q, lire, fiche) {
   const notesPatient = F.notes ? 'Message du patient : ' + F.notes : '';
   const quotidien = [F.chaussures ? 'Chaussures du quotidien : ' + F.chaussures : '', F.chaussuresGene ? 'Gêne : ' + F.chaussuresGene : ''].filter(Boolean).join(' ; ');
   const ttt = [F.traitements ? 'Traitements : ' + F.traitements : '', F.allergies ? 'Allergies : ' + F.allergies : ''].filter(Boolean).join(' ; ');
-  if (module === 'sport') {
+  if (module === 'osteo') {
+    const O = F.osteo;
+    txt('os_motif', 'Motif de consultation', O.motif, { sep: '\n' });
+    if (O.debut) radio('os_debut', 'Début', O.debut, _qstOpt(M, F.type, 'osteo_debut', O.debut));
+    txt('os_debut_quand', 'Depuis quand', O.depuis, { remplace: true, ancien: '' });
+    txt('os_mecanisme', 'Mécanisme, circonstances', O.declencheur, { sep: '\n' });
+    if (O.evolution) radio('os_evolution', 'Évolution', O.evolution, _qstOpt(M, F.type, 'osteo_evolution', O.evolution));
+    if (F.douleur === 'oui') txt('os_localisation', 'Localisation', O.zones, { remplace: true, ancien: '' });
+    if (F.quandVals.indexOf('nuit') >= 0) coche('os_reveil_nocturne', 'Réveil nocturne par la douleur');
+    hb('Douleur — moments', O.moments);
+    plage('os_nprs_actuelle', 'Douleur actuelle (NPRS)', F.eva);
+    txt('os_traitements_essayes', 'Traitements déjà essayés et leur effet', O.essaye, { sep: '\n' });
+    txt('os_atcd_trauma', 'Antécédents traumatiques', F.enfantTrauma, { sep: '\n', suffixe: sfx });
+    txt('os_atcd_chir', 'Antécédents chirurgicaux', F.enfantChir, { sep: '\n', suffixe: sfx });
+    txt('os_atcd_medicaux', 'Antécédents médicaux', F.enfantMed, { sep: '\n', suffixe: sfx });
+    txt('os_atcd_familiaux', 'Antécédents familiaux', F.famMed, { sep: '\n', suffixe: sfx });
+    txt('os_medicaments', 'Médicaments (précisions)', F.traitements, { sep: '\n' });
+    txt('os_allergies', 'Allergies', F.allergies);
+    txt('os_imagerie', 'Imagerie et biologie connues', F.examens, { sep: '\n', suffixe: sfx });
+    const aff = function (v) { return _qstOpt(M, F.type, 'osteo_alertes', v); };
+    const sys = { fievre_fatigue: 'general', perte_poids: 'general', fourmillements: 'neuro', perte_force: 'neuro', vertiges_tete: 'neuro', sphincters: 'uro' };
+    const precs = {};
+    O.alertes.forEach(function (v) {
+      if (v === 'anticoagulants') coche('os_med_anticoag', 'Médicaments : ' + aff(v));
+      else if (v === 'corticoides') coche('os_med_cortico', 'Médicaments : ' + aff(v));
+      else if (sys[v]) { coche('os_sys_' + sys[v], 'Revue des systèmes : ' + { general: 'Général', neuro: 'Neurologique', uro: 'Uro-génital' }[sys[v]]); (precs[sys[v]] = precs[sys[v]] || []).push(aff(v)); }
+      else hb('Signe signalé', aff(v));
+    });
+    Object.keys(precs).forEach(function (k) { txt('os_sys_' + k + '_prec', 'Précision', precs[k].join(' ; ') + (O.alertesTxt ? ' — ' + O.alertesTxt : ''), { suffixe: sfx }); });
+    if (O.alertesTxt && !Object.keys(precs).length) hb('Signes signalés — précisions', O.alertesTxt);
+    if (O.grossesse === 'oui') coche('os_grossesse', 'Grossesse ou post-partum');
+    txt('os_sommeil', 'Sommeil', O.sommeil, { remplace: true, ancien: '' });
+    txt('os_stress', 'Stress', O.stress, { remplace: true, ancien: '' });
+    txt('os_activite', 'Activité physique, sport', F.sportDetail, { remplace: true, ancien: fi.sport });
+    txt('os_travail', 'Travail, ergonomie', [F.metier, F.position ? 'position dans la journée : ' + F.position : ''].filter(Boolean).join(' ; '), { remplace: true, ancien: fi.metier });
+    hb('Message du patient', F.notes);
+  } else if (module === 'sport') {
     txt('motif', 'Motif de consultation', F.motifTxt, { sep: '\n' });
     radio('douleur_oui_non', 'Douleur présente', F.douleur, OuiNon(F.douleur));
     txt('douleur', 'Localisation et horaire de la douleur', F.douleurDetail, { sep: '\n' });
@@ -39385,7 +39443,7 @@ function _qstPlan(M, module, q, lire, fiche) {
   return { bilan: bilan, fiche: ops, hors: hors };
 }
 // ── Accès au bilan ouvert (DOM) ──
-const _QST_RACINES = { sport: '#pg-bilan', posturo: '#pg-bilan-posturo', podopediatrie: '#pg-podopediatrie', pedicurie: '#pg-pedicurie' };
+const _QST_RACINES = { osteo: '#pg-osteo', sport: '#pg-bilan', posturo: '#pg-bilan-posturo', podopediatrie: '#pg-podopediatrie', pedicurie: '#pg-pedicurie' };
 function _qstTrouver(module, champ, genre, valeur) {
   const racine = document.querySelector(_QST_RACINES[module]);
   if (!racine) return null;
@@ -39448,7 +39506,7 @@ function qstFermer() {
 }
 function _qstHtmlReponses(M, q, nom) {
   const secs = _qstFormaterReponses(M, q.type, q.reponses);
-  let h = '<div style="font-weight:700;font-size:16px;margin-bottom:4px;">📋 Questionnaire ' + (q.type === 'enfant' ? 'enfant' : 'adulte') + (nom ? ' — ' + _escHtml(nom) : '') + '</div>' +
+  let h = '<div style="font-weight:700;font-size:16px;margin-bottom:4px;">📋 Questionnaire ' + (q.type === 'enfant' ? 'enfant' : q.type === 'osteo' ? 'ostéo' : 'adulte') + (nom ? ' — ' + _escHtml(nom) : '') + '</div>' +
     '<div style="color:var(--mut);margin-bottom:12px;">Rempli le ' + _escHtml(_qstDateFr(q.rempli_at)) + (q.modifie_at ? ' · modifié le ' + _escHtml(_qstDateFr(q.modifie_at)) : '') + (q.integre_at ? ' · intégré au bilan le ' + _escHtml(_qstDateFr(q.integre_at)) : '') + ' · lecture seule</div>';
   if (!secs.length) h += '<div style="color:var(--mut);">Aucune réponse enregistrée.</div>';
   secs.forEach(function (s) {
@@ -39472,7 +39530,7 @@ function _qstAffichageFiche(o) {
   return '<strong>' + _escHtml(o.libelle) + '</strong> : ' + (o.avant ? '<s>' + _escHtml(o.avant) + '</s> → ' : '') + '<span style="color:var(--green);">' + _escHtml(o.apres) + '</span>';
 }
 function _qstHtmlApercu(plan, module, nom, q) {
-  const titres = { sport: 'sportif', posturo: 'postural', podopediatrie: 'podopédiatrie', pedicurie: 'pédicurie' };
+  const titres = { osteo: 'ostéopathique', sport: 'sportif', posturo: 'postural', podopediatrie: 'podopédiatrie', pedicurie: 'pédicurie' };
   const bloc = function (titre, lignes) {
     return lignes.length ? '<div style="margin-top:14px;font-weight:700;">' + titre + '</div><ul style="margin:6px 0 0 18px;padding:0;">' + lignes.map(function (l) { return '<li style="margin-bottom:4px;">' + l + '</li>'; }).join('') + '</ul>' : '';
   };
@@ -39508,6 +39566,7 @@ async function _qstDernierIntegre(p, force, sansLimite) {
   return x && (sansLimite || new Date(x.integre_at).getTime() >= lim) ? x : null;
 }
 const _QST_ANCRES = {
+  osteo: function () { return document.getElementById('osec-1'); },
   sport: function () { return document.getElementById('ssec-0'); },
   posturo: function () { return document.getElementById('psec-0'); },
   pedicurie: function () { return document.querySelector('#pg-pedicurie .pedicurie-section'); },
@@ -40316,9 +40375,13 @@ function _rdvMotifsPropose() {
 function _rdvSansEnvoi(o, p, detail, raison) {
   notifierEvenement('rdv_sans_envoi', { patientId: p ? p.id : undefined, detail: detail, rdv: [{ id: o.source, debut: String(o.debut || '').slice(0, 16), motif: o.motif, raison: raison }] });
 }
+// Le motif du RDV désigne-t-il une consultation d'ostéopathie ? (motif de l'agenda ou libellé d'acte Doctolib)
+function _rdvEstOsteo(motif) {
+  return /ost[eé]o/i.test(String(motif == null ? '' : motif));
+}
 // Cœur du dispositif. o = { source, debut (date-heure locale « AAAA-MM-JJTHH:MM »), motif, patient (fiche), manuel, modif }.
 async function _rdvOrganiser(o) {
-  const res = { patient: o.patient || null, sansDdn: false, manque: [], acces: '', mail: '', questionnaire: '', visibleLe: '', erreurs: [] };
+  const res = { patient: o.patient || null, sansDdn: false, manque: [], acces: '', mail: '', questionnaire: '', visibleLe: '', osteo: false, erreurs: [] };
   const p = o.patient;
   const s = o.saisie || {};
   const manque = p ? _rdvManque({ nom: p.nom, prenom: p.prenom, ddn: p.ddn, email: p.email }) : _rdvManque(s);
@@ -40358,11 +40421,19 @@ async function _rdvOrganiser(o) {
   }
   const iso = new Date(o.debut).toISOString();
   if (o.modif) await _rdvRpc('questionnaire_replanifier', { p_source: o.source, p_rdv: iso });
-  const q = await _rdvRpc('questionnaire_demander', { p_patient: p._cloudId, p_rdv: iso, p_source: o.source });
+  // RDV d'ostéopathie : questionnaire d'anamnèse ostéo, visible tout de suite. Si le SQL ostéo n'est pas encore posé
+  // (fonction à 4 paramètres absente), repli sur le questionnaire habituel plutôt que d'échouer.
+  let osteo = _rdvEstOsteo(o.motif);
+  let q = await _rdvRpc('questionnaire_demander', osteo ? { p_patient: p._cloudId, p_rdv: iso, p_source: o.source, p_type: 'osteo' } : { p_patient: p._cloudId, p_rdv: iso, p_source: o.source });
+  if (osteo && !q.ok && (q.status === 404 || /PGRST202|type_inconnu|p_type/.test(q.message))) {
+    q = await _rdvRpc('questionnaire_demander', { p_patient: p._cloudId, p_rdv: iso, p_source: o.source });
+    osteo = false;
+  }
   if (q.ok) {
     res.questionnaire = 'programme';
+    res.osteo = osteo;
     const j3 = new Date(new Date(o.debut).getTime() - 3 * 864e5);
-    res.visibleLe = j3.getTime() > Date.now() ? j3.toLocaleDateString('fr-FR') : '';
+    res.visibleLe = !osteo && j3.getTime() > Date.now() ? j3.toLocaleDateString('fr-FR') : '';
   } else if (/questionnaire_deja_ouvert/.test(q.message)) res.questionnaire = 'deja';
   else if (/rdv_passe/.test(q.message)) res.questionnaire = 'passe';
   else { res.questionnaire = 'echec'; res.erreurs.push('Le questionnaire n\u2019a pas pu être programmé.'); }
@@ -40382,7 +40453,7 @@ function _rdvResume(res, fiche) {
     if (res.mail === 'acces') l.push('• Identifiants d\u2019accès : e-mail généré en boîte d\u2019essai (Notifications).');
     else l.push('• Pas de nouveaux identifiants (déjà envoyés ou déjà utilisés).');
   }
-  if (res.questionnaire === 'programme') l.push(res.visibleLe ? '• Questionnaire programmé : le patient le verra à partir du ' + res.visibleLe + '.' : '• Questionnaire disponible tout de suite pour le patient.');
+  if (res.questionnaire === 'programme') l.push(res.visibleLe ? '• Questionnaire programmé : le patient le verra à partir du ' + res.visibleLe + '.' : (res.osteo ? '• Questionnaire d\u2019anamnèse ostéopathie envoyé : disponible tout de suite pour le patient.' : '• Questionnaire disponible tout de suite pour le patient.'));
   else if (res.questionnaire === 'deja') l.push('• Un questionnaire est déjà en cours pour ce patient : rien de nouveau.');
   else if (res.questionnaire === 'passe') l.push('• Pas de questionnaire : rendez-vous passé.');
   res.erreurs.forEach((e) => l.push('• ⚠️ ' + e));
