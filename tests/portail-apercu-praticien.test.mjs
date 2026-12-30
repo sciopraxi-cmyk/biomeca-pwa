@@ -131,6 +131,6 @@ describe('aperçu praticien — branchements', () => {
   });
   it('service workers incrémentés', () => {
     expect(lire('patient/sw.js')).toMatch(/verticy-patient-v24/);
-    expect(lire('service-worker.js')).toMatch(/biomeca-v403/);
+    expect(lire('service-worker.js')).toMatch(/biomeca-v404/);
   });
 });

@@ -57,6 +57,7 @@ export default [
       'js/publier-patient.js',
       'js/storage.js',
       'js/admin.js',
+      'js/crm.js',
     ],
     languageOptions: {
       ecmaVersion: 'latest',
