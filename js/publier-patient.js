@@ -173,7 +173,7 @@ async function _pubOuvrir(module, p, label) {
     'position:fixed;inset:0;z-index:100001;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:10px;';
   const carte = document.createElement('div');
   carte.style.cssText =
-    'background:#fff;color:#111;border-radius:12px;width:100%;max-width:1100px;max-height:96vh;display:flex;flex-direction:column;overflow:hidden;font-size:13px;';
+    'background:#fff;color:#111;border-radius:12px;width:100%;max-width:min(1600px,98vw);height:96vh;max-height:96vh;display:flex;flex-direction:column;overflow:hidden;font-size:13px;';
   carte.innerHTML =
     '<div style="padding:14px 18px;border-bottom:1px solid #e5e7eb;"><div style="font-size:16px;font-weight:700;">Que voulez-vous montrer à ' +
     _ccEsc(p.prenom || 'ce patient') +
@@ -182,9 +182,9 @@ async function _pubOuvrir(module, p, label) {
     _ccEsc(PUB_AVERTISSEMENT) +
     '</div></div>' +
     '<div style="display:flex;flex-wrap:wrap;gap:14px;padding:12px 18px;overflow:auto;flex:1;min-height:0;">' +
-    '<div style="flex:1 1 260px;min-width:240px;max-height:60vh;overflow:auto;" data-pub-cases></div>' +
-    '<div style="flex:2 1 380px;min-width:320px;"><div style="font-weight:700;margin-bottom:4px;">Aperçu : ce que le patient verra</div>' +
-    '<iframe data-pub-apercu sandbox="allow-same-origin" style="width:100%;height:58vh;min-height:300px;border:1px solid #e5e7eb;background:#fff;"></iframe></div></div>' +
+    '<div style="flex:0 0 280px;min-width:240px;max-height:100%;overflow:auto;" data-pub-cases></div>' +
+    '<div style="flex:1 1 600px;min-width:320px;"><div style="font-weight:700;margin-bottom:4px;">Aperçu : ce que le patient verra</div>' +
+    '<iframe data-pub-apercu sandbox="allow-same-origin" style="width:100%;height:calc(96vh - 185px);min-height:300px;border:1px solid #e5e7eb;background:#fff;"></iframe></div></div>' +
     '<div style="padding:12px 18px;border-top:1px solid #e5e7eb;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">' +
     '<button class="btn" data-pub-annuler style="padding:8px 16px;border:1px solid #9ca3af;border-radius:6px;background:#fff;color:#111;cursor:pointer;">Annuler</button>' +
     '<button class="btn btn-blue" data-pub-publier style="padding:8px 16px;border:none;border-radius:6px;background:#1d4ed8;color:#fff;cursor:pointer;font-weight:700;">📤 Publier au patient</button></div>';
