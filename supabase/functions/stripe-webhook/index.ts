@@ -11,6 +11,13 @@
 
 import Stripe from 'https://esm.sh/stripe@14?target=deno&deno-std=0.168.0&no-check';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import {
+  ventiler,
+  lignesCompactes,
+  typePaiement,
+  abonnementDeFacture,
+  priceIdDeLigne,
+} from './compta.ts';
 
 // Price IDs Stripe — dupliqués depuis js/biomeca.js. La source de vérité reste
 // le Stripe Dashboard ; ces IDs sont les mêmes que ceux utilisés côté client
@@ -489,6 +496,157 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
   console.log('customer.subscription.deleted: subscription reset', { customerId });
 }
 
+// ─── Comptabilité Verticy (lot B) : miroir des paiements Stripe, lu par l'admin seul ───
+// Jamais bloquant : une erreur ici est journalisée, l'activation de la licence/formule n'en dépend pas.
+async function clientVerticyId(
+  customerId: string | null,
+  email: string | null,
+  extra: { nom?: string | null; adresse?: Stripe.Address | null; telephone?: string | null }
+): Promise<string | null> {
+  if (!customerId) return null;
+  const { data: existant } = await supabaseAdmin
+    .from('clients_verticy')
+    .select('id')
+    .eq('stripe_customer_id', customerId)
+    .maybeSingle();
+  if (existant?.id) return existant.id;
+  const mail = (email || '').toLowerCase();
+  if (!mail) return null;
+  const userId = await resolveUserIdByEmail(mail);
+  const a = extra.adresse;
+  const { data: cree, error } = await supabaseAdmin
+    .from('clients_verticy')
+    .insert({
+      user_id: userId,
+      email: mail,
+      nom: extra.nom?.slice(0, 200) || null,
+      adresse: [a?.line1, a?.line2].filter(Boolean).join(', ').slice(0, 300) || null,
+      code_postal: a?.postal_code?.slice(0, 20) || null,
+      ville: a?.city?.slice(0, 120) || null,
+      pays: a?.country || 'FR',
+      telephone: extra.telephone?.slice(0, 30) || null,
+      stripe_customer_id: customerId,
+    })
+    .select('id')
+    .single();
+  if (error) {
+    console.error('clients_verticy insert failed', { customerId, error });
+    return null;
+  }
+  return cree.id;
+}
+
+async function enregistrerPaiement(ligne: Record<string, unknown>) {
+  const { error } = await supabaseAdmin
+    .from('paiements_verticy')
+    .upsert(ligne, { onConflict: 'stripe_objet_id,type', ignoreDuplicates: true });
+  if (error)
+    console.error('paiements_verticy upsert failed', { objet: ligne.stripe_objet_id, error });
+}
+
+async function handleInvoicePaid(invoice: Stripe.Invoice, live: boolean) {
+  if (!invoice.amount_paid || invoice.amount_paid <= 0) return;
+  const customerId =
+    typeof invoice.customer === 'string' ? invoice.customer : (invoice.customer?.id ?? null);
+  const email = invoice.customer_email ?? null;
+  const clientId = await clientVerticyId(customerId, email, {
+    nom: invoice.customer_name,
+    adresse: invoice.customer_address,
+    telephone: invoice.customer_phone,
+  });
+  const lines = invoice.lines?.data ?? [];
+  const ident = identifyFormule(
+    lines.map((l) => priceIdDeLigne(l)).filter((x): x is string => !!x)
+  );
+  const v = ventiler(invoice.amount_paid);
+  const sub = abonnementDeFacture(invoice);
+  await enregistrerPaiement({
+    type: typePaiement(sub),
+    stripe_objet_id: invoice.id,
+    stripe_customer_id: customerId,
+    client_id: clientId,
+    email,
+    formule: ident?.formule ?? null,
+    engagement: ident?.engagement ?? null,
+    montant_ttc_cents: v.ttc,
+    montant_ht_cents: v.ht,
+    tva_cents: v.tva,
+    paye_le: new Date(
+      (invoice.status_transitions?.paid_at ?? invoice.created) * 1000
+    ).toISOString(),
+    lignes: lignesCompactes(lines),
+    mode_test: !live,
+  });
+}
+
+// Achat unique sans facture Stripe (ex. mise en service 150 €) ; les abonnements passent par invoice.paid.
+async function handleCheckoutPaiementUnique(session: Stripe.Checkout.Session, live: boolean) {
+  if (session.mode !== 'payment' || session.invoice || !session.amount_total) return;
+  if (session.payment_status !== 'paid') return;
+  const customerId =
+    typeof session.customer === 'string' ? session.customer : (session.customer?.id ?? null);
+  const email = session.customer_email || session.customer_details?.email || null;
+  const clientId = await clientVerticyId(customerId, email, {
+    nom: session.customer_details?.name,
+    adresse: session.customer_details?.address,
+    telephone: session.customer_details?.phone,
+  });
+  const v = ventiler(session.amount_total);
+  await enregistrerPaiement({
+    type: 'mise_en_service',
+    stripe_objet_id: session.id,
+    stripe_customer_id: customerId,
+    client_id: clientId,
+    email,
+    montant_ttc_cents: v.ttc,
+    montant_ht_cents: v.ht,
+    tva_cents: v.tva,
+    paye_le: new Date(session.created * 1000).toISOString(),
+    mode_test: !live,
+  });
+}
+
+async function handleChargeRefunded(charge: Stripe.Charge, live: boolean) {
+  if (!charge.amount_refunded || charge.amount_refunded <= 0) return;
+  const customerId =
+    typeof charge.customer === 'string' ? charge.customer : (charge.customer?.id ?? null);
+  const email = charge.billing_details?.email ?? charge.receipt_email ?? null;
+  const clientId = await clientVerticyId(customerId, email, {
+    nom: charge.billing_details?.name,
+    adresse: charge.billing_details?.address as Stripe.Address | null,
+    telephone: charge.billing_details?.phone,
+  });
+  const v = ventiler(charge.amount_refunded);
+  // Montant cumulé du remboursement : mis à jour si Stripe renvoie l'événement après un 2e remboursement partiel.
+  const { error } = await supabaseAdmin.from('paiements_verticy').upsert(
+    {
+      type: 'remboursement',
+      stripe_objet_id: charge.id,
+      stripe_customer_id: customerId,
+      client_id: clientId,
+      email,
+      montant_ttc_cents: v.ttc,
+      montant_ht_cents: v.ht,
+      tva_cents: v.tva,
+      paye_le: new Date().toISOString(),
+      mode_test: !live,
+    },
+    { onConflict: 'stripe_objet_id,type' }
+  );
+  if (error) console.error('remboursement upsert failed', { charge: charge.id, error });
+}
+
+async function compta(fn: () => Promise<void>) {
+  try {
+    await fn();
+  } catch (err) {
+    console.error(
+      'compta Verticy: erreur ignorée',
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') {
     return new Response('Method Not Allowed', { status: 405 });
@@ -525,7 +683,18 @@ Deno.serve(async (req) => {
   try {
     switch (event.type) {
       case 'checkout.session.completed':
+        await compta(() =>
+          handleCheckoutPaiementUnique(event.data.object as Stripe.Checkout.Session, event.livemode)
+        );
         await handleCheckoutCompleted(event.data.object as Stripe.Checkout.Session);
+        break;
+      case 'invoice.paid':
+        await compta(() => handleInvoicePaid(event.data.object as Stripe.Invoice, event.livemode));
+        break;
+      case 'charge.refunded':
+        await compta(() =>
+          handleChargeRefunded(event.data.object as Stripe.Charge, event.livemode)
+        );
         break;
       case 'customer.subscription.deleted':
         await handleSubscriptionDeleted(event.data.object as Stripe.Subscription);
