@@ -708,6 +708,8 @@ async function onPwaLoginSuccess() {
   if(paramsBtn) paramsBtn.style.display = pwaUser?.isAdmin ? '' : 'none';
   const crmBtn = document.getElementById('tn-crm'); // lot C : onglet CRM, administrateur seul
   if(crmBtn) crmBtn.style.display = pwaUser?.isAdmin ? '' : 'none';
+  const comptaVerticyBtn = document.getElementById('tn-compta-verticy'); // lot D : comptabilité de la société, administrateur seul
+  if(comptaVerticyBtn) comptaVerticyBtn.style.display = pwaUser?.isAdmin ? '' : 'none';
 
   // Afficher nom dans la topbar
   const tbName = document.getElementById('tb-name');
@@ -5101,7 +5103,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v404';
+const APP_BUILD = 'v405';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -5886,7 +5888,7 @@ function nav(id) {
   if (pg) { pg.classList.add('active'); pg.style.display = 'block'; }
   const map = {
     'pg-patients':'tn-patients',
-    'pg-praticiens':'tn-praticiens','pg-params':'tn-params','pg-actes':'tn-facturation','pg-comptabilite':'tn-comptabilite','pg-crm':'tn-crm','pg-exercices':'tn-exercices','pg-documents':'tn-patients','pg-ordonnances':'tn-patients','pg-sterilisation':'tn-sterilisation','pg-notifications':'tn-notifications',
+    'pg-praticiens':'tn-praticiens','pg-params':'tn-params','pg-actes':'tn-facturation','pg-comptabilite':'tn-comptabilite','pg-crm':'tn-crm','pg-compta-verticy':'tn-compta-verticy','pg-exercices':'tn-exercices','pg-documents':'tn-patients','pg-ordonnances':'tn-patients','pg-sterilisation':'tn-sterilisation','pg-notifications':'tn-notifications',
     'pg-sport':'tn-patients','pg-posturo':'tn-patients','pg-osteo':'tn-patients',
     'pg-agenda':'tn-agenda'
   };
@@ -5897,6 +5899,7 @@ function nav(id) {
   if(id === 'pg-actes') renderActesPage();
   if(id === 'pg-comptabilite') renderComptabilitePage();
   if(id === 'pg-crm' && typeof renderCrmPage === 'function') renderCrmPage();
+  if(id === 'pg-compta-verticy' && typeof renderComptaVerticyPage === 'function') renderComptaVerticyPage();
   if(id === 'pg-exercices') renderExercicesPage();
   if(id === 'pg-documents') renderDocumentsPage();
   if(id === 'pg-ordonnances') renderOrdonnancesPage();

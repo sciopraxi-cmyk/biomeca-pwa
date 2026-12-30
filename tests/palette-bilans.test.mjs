@@ -531,6 +531,7 @@ const PAGES_CLAIRES = [
   'pg-comptabilite', // comptabilité : idem
   'pg-sterilisation', // traçabilité de stérilisation : idem
   'pg-crm', // lot C : CRM Verticy (admin seul), page claire d'emblée
+  'pg-compta-verticy', // lot D : comptabilité de la société (admin seul), idem
   'pg-notifications', // centre de notifications : idem
   'pg-exercices', // bibliothèque d'exercices : idem
   'pg-agenda',

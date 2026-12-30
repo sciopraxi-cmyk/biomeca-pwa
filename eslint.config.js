@@ -58,6 +58,7 @@ export default [
       'js/storage.js',
       'js/admin.js',
       'js/crm.js',
+      'js/compta-verticy.js',
     ],
     languageOptions: {
       ecmaVersion: 'latest',
