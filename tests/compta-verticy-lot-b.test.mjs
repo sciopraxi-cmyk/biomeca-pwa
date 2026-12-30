@@ -46,7 +46,7 @@ describe('webhook', () => {
   });
   it("la compta n'est jamais bloquante pour l'activation de la licence", () => {
     expect(src).toMatch(/async function compta\(fn[\s\S]*?catch/);
-    expect(src).toContain('await compta(() => handleCheckoutPaiementUnique');
+    expect(src).toMatch(/await compta\(\(\) =>\s*handleCheckoutPaiementUnique/);
   });
   it('mode test marqué selon livemode', () => expect(src).toContain('mode_test: !live'));
 });
