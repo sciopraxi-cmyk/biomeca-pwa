@@ -457,7 +457,178 @@ const OSTEO = [
   },
 ];
 
-export const MODELES = { adulte: ADULTE, enfant: ENFANT, osteo: OSTEO };
+// ── Questionnaire d'anamnèse OSTÉO de l'ENFANT (patient mineur) : le parent répond. Clés = liste blanche SQL
+// (portail-questionnaire-osteo-enfant.sql). Choix de Joël : un seul modèle pour tous les mineurs, rien de masqué selon l'âge. ──
+const MOTIFS_OSTEO_ENFANT = [
+  { v: 'pleurs_coliques', l: 'Pleurs, coliques' },
+  { v: 'reflux', l: 'Reflux, régurgitations' },
+  { v: 'constipation', l: 'Constipation' },
+  { v: 'sommeil', l: 'Sommeil agité' },
+  { v: 'tete_plate', l: 'Tête plate' },
+  { v: 'torticolis', l: 'Torticolis' },
+  { v: 'cote_prefere', l: 'Préférence d’un côté' },
+  { v: 'succion', l: 'Difficultés de succion' },
+  { v: 'orl', l: 'ORL à répétition' },
+  { v: 'croissance', l: 'Douleurs de croissance' },
+  { v: 'posture_dos', l: 'Posture, dos' },
+  { v: 'douleurs', l: 'Douleurs' },
+  { v: 'enuresie', l: 'Énurésie' },
+  { v: 'scolaire', l: 'Difficultés scolaires ou d’attention' },
+  { v: 'chute', l: 'Suite de chute' },
+  { v: 'autre', l: 'Autre' },
+];
+const ALERTES_OSTEO_ENFANT = [
+  { v: 'fievre', l: 'Fièvre récente ou inexpliquée' },
+  { v: 'perte_poids', l: 'Perte de poids ou retard de croissance' },
+  { v: 'douleur_nuit', l: 'Douleur qui réveille la nuit en continu' },
+  { v: 'boiterie', l: 'Boiterie persistante' },
+  { v: 'faiblesse', l: 'Faiblesse ou perte de force' },
+  { v: 'fourmillements', l: 'Fourmillements' },
+  { v: 'maux_tete_vomissements', l: 'Maux de tête inhabituels ou vomissements en jet' },
+  { v: 'courbe_croissance', l: 'Chute de la courbe de croissance' },
+  { v: 'traumatisme', l: 'Traumatisme récent important' },
+  { v: 'cicatrice_gonflement', l: 'Cicatrice ou gonflement inexpliqué' },
+];
+const EXAMENS_OSTEO_ENFANT = [
+  { v: 'radio', l: 'Radio' },
+  { v: 'irm', l: 'IRM' },
+  { v: 'echographie', l: 'Échographie' },
+  { v: 'scanner', l: 'Scanner' },
+  { v: 'bilan', l: 'Bilans (prise de sang…)' },
+];
+const OSTEO_ENFANT = [
+  {
+    titre: 'Pourquoi consultez-vous ?',
+    questions: [
+      q('osteo_motif_txt', 'texte', 'Décrivez le problème avec vos mots', { long: true }),
+      q('motif', 'multi', 'Motifs fréquents (cochez ce qui correspond)', {
+        options: MOTIFS_OSTEO_ENFANT,
+      }),
+      q('motif_autre_txt', 'texte', 'Précisez', { si: { cle: 'motif', contient: 'autre' } }),
+      q('osteo_depuis_txt', 'texte', 'Depuis quand ? (date ou durée)'),
+      q('osteo_debut', 'choix', 'Cela a commencé…', {
+        options: [
+          { v: 'brutal', l: 'Brutalement' },
+          { v: 'progressif', l: 'Progressivement' },
+        ],
+      }),
+      q('osteo_declencheur_txt', 'texte', 'Un événement l’a-t-il déclenché ? (chute, maladie…)'),
+      q('osteo_evolution', 'choix', 'Aujourd’hui, c’est…', {
+        options: [
+          { v: 'mieux', l: 'Mieux qu’au début' },
+          { v: 'stable', l: 'Pareil' },
+          { v: 'pire', l: 'Pire' },
+        ],
+      }),
+      q('osteo_traitements_essayes_txt', 'texte', 'Ce que vous avez déjà essayé, et l’effet'),
+    ],
+  },
+  {
+    titre: 'Grossesse et naissance',
+    questions: [
+      q('enf_grossesse_txt', 'texte', 'Déroulement de la grossesse, complications'),
+      q('terme_sa', 'nombre', 'Terme (en semaines d’aménorrhée)', { min: 20, max: 45 }),
+      q(
+        'enf_accouchement_txt',
+        'texte',
+        'Accouchement (voie basse, césarienne, forceps, ventouse ou spatules, durée)'
+      ),
+      q('enf_naissance_txt', 'texte', 'Poids et taille de naissance'),
+      q('enf_neonat_txt', 'texte', 'Réanimation, couveuse, néonatalogie'),
+      q('enf_allaitement_txt', 'texte', 'Allaitement ou biberon, difficultés'),
+    ],
+  },
+  {
+    titre: 'Développement',
+    questions: [
+      q(
+        'enf_motricite_txt',
+        'texte',
+        'Tenue de tête, retournement, position assise, quatre pattes'
+      ),
+      q('age_marche_mois', 'nombre', 'À quel âge a-t-il marché ? (en mois)', { min: 0, max: 60 }),
+      q('enf_langage_txt', 'texte', 'Langage, propreté'),
+      q('enf_dev_inquietude_txt', 'texte', 'Une inquiétude sur son développement ?'),
+      q('enf_suivis_txt', 'texte', 'Suivis : orthophonie, kiné, psychomotricité…'),
+    ],
+  },
+  {
+    titre: 'Sa santé',
+    fiche: ['antecedents', 'examens'],
+    questions: [
+      q('atcd_medicaux_txt', 'texte', 'Maladies ou problèmes de santé'),
+      q('atcd_chirurgicaux_txt', 'texte', 'Opérations'),
+      q('atcd_traumatiques_txt', 'texte', 'Chutes, fractures'),
+      q('enf_orl_txt', 'texte', 'Infections ORL, bronchiolites, asthme'),
+      q('allergies_txt', 'texte', 'Allergies'),
+      q('chg_traitements_txt', 'texte', 'Médicaments'),
+      q('enf_vaccins', 'oui_non', 'Vaccinations à jour ?', { options: OUI_NON }),
+      q('atcd_familiaux_txt', 'texte', 'Antécédents familiaux à signaler'),
+      q('chg_examens', 'multi', 'Des examens déjà faits ?', { options: EXAMENS_OSTEO_ENFANT }),
+      q('chg_examens_txt', 'texte', 'Précisez (date, résultat)', {
+        si: { cle: 'chg_examens', rempli: true },
+      }),
+      q('appareillage', 'oui_non', 'Porte-t-il des semelles, lunettes ou un appareil dentaire ?', {
+        options: OUI_NON,
+      }),
+      q('appareillage_txt', 'texte', 'Lesquels ?', { si: { cle: 'appareillage', egal: 'oui' } }),
+    ],
+  },
+  {
+    titre: 'Douleur',
+    questions: [
+      q('douleur', 'oui_non', 'Votre enfant se plaint-il de douleur ?', { options: OUI_NON }),
+      q('douleur_zones', 'multi', 'Où a-t-il mal ?', {
+        options: ZONES_OSTEO,
+        si: { cle: 'douleur', egal: 'oui' },
+      }),
+      q('douleur_quand', 'multi', 'Quand ?', {
+        options: QUAND,
+        si: { cle: 'douleur', egal: 'oui' },
+      }),
+      q('eva', 'eva', 'Intensité de 0 (aucune) à 10 (insupportable), à votre avis ou selon lui', {
+        si: { cle: 'douleur', egal: 'oui' },
+      }),
+    ],
+  },
+  {
+    titre: 'Son quotidien',
+    fiche: ['poids_taille'],
+    questions: [
+      q('poids', 'nombre', 'Son poids (kg)', { min: 1, max: 400, fiche: 'poids' }),
+      q('taille', 'nombre', 'Sa taille (cm)', { min: 30, max: 250, fiche: 'taille' }),
+      q('osteo_sommeil_txt', 'texte', 'Sommeil : durée, réveils, positions'),
+      q('enf_alimentation_txt', 'texte', 'Alimentation, digestion, selles'),
+      q('enf_scolarite_txt', 'texte', 'Scolarité ou garde : classe, difficultés'),
+      q('enf_ecrans_txt', 'texte', 'Écrans'),
+      q('sport_txt', 'texte', 'Sport et activités', { fiche: 'sport' }),
+      q('sport_freq_txt', 'texte', 'Combien de fois par semaine ?', {
+        si: { cle: 'sport_txt', rempli: true },
+      }),
+      q('enf_cartable_txt', 'texte', 'Cartable, chaussures'),
+      q(
+        'osteo_stress_txt',
+        'texte',
+        'Humeur, stress, événements familiaux (déménagement, séparation…)'
+      ),
+    ],
+  },
+  {
+    titre: 'Signes à nous signaler',
+    questions: [
+      q('osteo_alertes', 'multi', 'Cochez ce qui concerne votre enfant', {
+        options: ALERTES_OSTEO_ENFANT,
+      }),
+      q('osteo_alertes_txt', 'texte', 'Précisez', { si: { cle: 'osteo_alertes', rempli: true } }),
+    ],
+  },
+  {
+    titre: 'Pour votre praticien',
+    questions: [q('notes_txt', 'texte', 'Autre chose à nous dire ?', { long: true })],
+  },
+];
+
+export const MODELES = { adulte: ADULTE, enfant: ENFANT, osteo: OSTEO, osteo_enfant: OSTEO_ENFANT };
 
 export function modeleDe(type) {
   return MODELES[type] || null;

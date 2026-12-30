@@ -242,8 +242,33 @@ function _orSecContexte(d) {
     (d.os_grossesse === true
       ? _orL('Grossesse ou post-partum', d.os_grossesse_prec || 'oui')
       : '') +
-    vie.map((x) => _orL(x[1], d[x[0]])).join('')
+    vie.map((x) => _orL(x[1], d[x[0]])).join('') +
+    (d.os_mineur === true ? _orEnfant(d) : '')
   );
+}
+
+// Enfant (patient mineur) : grossesse, naissance, développement, quotidien (réponses du parent).
+const _OR_ENFANT = [
+  ['os_enf_grossesse', 'Grossesse'],
+  ['os_enf_terme', 'Terme (semaines)'],
+  ['os_enf_naissance', 'Poids et taille de naissance'],
+  ['os_enf_accouchement', 'Accouchement'],
+  ['os_enf_neonat', 'Réanimation, couveuse, néonatalogie'],
+  ['os_enf_allaitement', 'Allaitement ou biberon'],
+  ['os_enf_motricite', 'Motricité'],
+  ['os_enf_marche', 'Âge de la marche (mois)'],
+  ['os_enf_langage', 'Langage, propreté'],
+  ['os_enf_dev_inquietude', 'Inquiétude sur le développement'],
+  ['os_enf_suivis', 'Suivis'],
+  ['os_enf_orl', 'ORL, bronchiolites, asthme'],
+  ['os_enf_vaccins', 'Vaccinations à jour'],
+  ['os_enf_cartable', 'Cartable, chaussures'],
+  ['os_enf_scolarite', 'Scolarité ou garde'],
+  ['os_enf_ecrans', 'Écrans'],
+];
+function _orEnfant(d) {
+  const l = _OR_ENFANT.map((x) => _orL(x[1], d[x[0]])).join('');
+  return l ? _orSous('Enfant') + l : '';
 }
 
 function _orSecDrapeaux(d) {
