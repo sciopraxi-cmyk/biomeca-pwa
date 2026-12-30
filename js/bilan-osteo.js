@@ -509,7 +509,45 @@ function _osteoHtmlAnamnese() {
         '<div class="osteo-sous" data-si="os_grossesse">' +
         _oTxt('os_grossesse_prec', 'Précision (terme, suites)') +
         '</div>'
-    )
+    ) +
+    // Enfant (patient mineur) : réponses du parent au questionnaire d'anamnèse ostéo enfant (O5).
+    '<div class="osteo-sous" data-si="os_mineur">' +
+    _oBloc(
+      'Enfant — grossesse et naissance',
+      _oTxt('os_enf_grossesse', 'Grossesse (déroulement, complications)', { rows: 2 }) +
+        '<div class="osteo-ligne">' +
+        _oTxt('os_enf_terme', 'Terme (semaines)') +
+        _oTxt('os_enf_naissance', 'Poids et taille de naissance') +
+        '</div>' +
+        _oTxt('os_enf_accouchement', 'Accouchement (voie, instruments, durée)', { rows: 2 }) +
+        _oTxt('os_enf_neonat', 'Réanimation, couveuse, néonatalogie', { rows: 2 }) +
+        _oTxt('os_enf_allaitement', 'Allaitement ou biberon, difficultés', { rows: 2 })
+    ) +
+    _oBloc(
+      'Enfant — développement',
+      _oTxt('os_enf_motricite', 'Motricité (tenue de tête, retournement, assis, quatre pattes)', {
+        rows: 2,
+      }) +
+        '<div class="osteo-ligne">' +
+        _oTxt('os_enf_marche', 'Âge de la marche (mois)') +
+        _oTxt('os_enf_langage', 'Langage, propreté') +
+        '</div>' +
+        _oTxt('os_enf_dev_inquietude', 'Inquiétude des parents sur le développement', { rows: 2 }) +
+        _oTxt('os_enf_suivis', 'Suivis (orthophonie, kiné, psychomotricité…)', { rows: 2 })
+    ) +
+    _oBloc(
+      'Enfant — santé et quotidien',
+      _oTxt('os_enf_orl', 'ORL, bronchiolites, asthme', { rows: 2 }) +
+        '<div class="osteo-ligne">' +
+        _oTxt('os_enf_vaccins', 'Vaccinations à jour') +
+        _oTxt('os_enf_cartable', 'Cartable, chaussures') +
+        '</div>' +
+        '<div class="osteo-ligne">' +
+        _oTxt('os_enf_scolarite', 'Scolarité ou garde') +
+        _oTxt('os_enf_ecrans', 'Écrans') +
+        '</div>'
+    ) +
+    '</div>'
   );
 }
 

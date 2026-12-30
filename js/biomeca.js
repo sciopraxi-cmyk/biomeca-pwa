@@ -5099,7 +5099,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v401';
+const APP_BUILD = 'v402';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
@@ -39009,7 +39009,7 @@ async function _portailChargerQuestionnaire(idx) {
     if (!cible) return;
     const q = (Array.isArray(l) ? l : []).find(function (x) { return !x.integre_at && !x.retire_at; });
     if (q) {
-      cible.innerHTML = '<div>📋 Questionnaire ' + (q.type === 'enfant' ? 'enfant' : q.type === 'osteo' ? 'ostéo' : 'adulte') + ' envoyé le ' + _escHtml(_portailDateHeureFr(q.envoye_at)) +
+      cible.innerHTML = '<div>📋 Questionnaire ' + (q.type === 'enfant' ? 'enfant' : q.type === 'osteo' ? 'ostéo' : q.type === 'osteo_enfant' ? 'ostéo enfant' : 'adulte') + ' envoyé le ' + _escHtml(_portailDateHeureFr(q.envoye_at)) +
         (q.rdv_at ? ' · modifiable par le patient jusqu\u2019au ' + _escHtml(_portailDateHeureFr(q.rdv_at)) : '') + '</div>' +
         '<div style="margin-top:4px;color:' + (q.rempli_at ? 'var(--green)' : 'var(--mut)') + ';">' +
         (q.rempli_at ? '✅ Rempli le ' + _escHtml(_portailDateHeureFr(q.rempli_at)) + (q.modifie_at ? ' (modifié le ' + _escHtml(_portailDateHeureFr(q.modifie_at)) + ')' : '') : '⏳ En attente du patient') + '</div>' +
@@ -39218,6 +39218,27 @@ function _qstFaits(M, q) {
     stress: T('osteo_stress_txt'),
     zones: labs('douleur_zones').join(', '),
     moments: labs('douleur_quand').join(', '),
+    motifsCoches: F.motifTxt,
+  };
+  // Enfant (osteo_enfant) : champs dédiés de l'anamnèse ostéo (bloc « Enfant »).
+  F.enf = {
+    grossesse: T('enf_grossesse_txt'),
+    terme: typeof r.terme_sa === 'number' ? String(r.terme_sa) : '',
+    naissance: T('enf_naissance_txt'),
+    accouchement: T('enf_accouchement_txt'),
+    neonat: T('enf_neonat_txt'),
+    allaitement: T('enf_allaitement_txt'),
+    motricite: T('enf_motricite_txt'),
+    marche: typeof r.age_marche_mois === 'number' ? String(r.age_marche_mois) : '',
+    langage: T('enf_langage_txt'),
+    inquietude: T('enf_dev_inquietude_txt'),
+    suivis: T('enf_suivis_txt'),
+    orl: T('enf_orl_txt'),
+    vaccins: r.enf_vaccins === 'oui' ? 'Oui' : r.enf_vaccins === 'non' ? 'Non' : '',
+    cartable: T('enf_cartable_txt'),
+    scolarite: T('enf_scolarite_txt'),
+    ecrans: T('enf_ecrans_txt'),
+    alimentation: T('enf_alimentation_txt'),
   };
   return F;
 }
@@ -39324,7 +39345,7 @@ function _qstPlan(M, module, q, lire, fiche) {
   const ttt = [F.traitements ? 'Traitements : ' + F.traitements : '', F.allergies ? 'Allergies : ' + F.allergies : ''].filter(Boolean).join(' ; ');
   if (module === 'osteo') {
     const O = F.osteo;
-    txt('os_motif', 'Motif de consultation', O.motif, { sep: '\n' });
+    txt('os_motif', 'Motif de consultation', [O.motif, O.motifsCoches ? 'Motifs cochés : ' + O.motifsCoches : ''].filter(Boolean).join('\n'), { sep: '\n' });
     if (O.debut) radio('os_debut', 'Début', O.debut, _qstOpt(M, F.type, 'osteo_debut', O.debut));
     txt('os_debut_quand', 'Depuis quand', O.depuis, { remplace: true, ancien: '' });
     txt('os_mecanisme', 'Mécanisme, circonstances', O.declencheur, { sep: '\n' });
@@ -39342,7 +39363,7 @@ function _qstPlan(M, module, q, lire, fiche) {
     txt('os_allergies', 'Allergies', F.allergies);
     txt('os_imagerie', 'Imagerie et biologie connues', F.examens, { sep: '\n', suffixe: sfx });
     const aff = function (v) { return _qstOpt(M, F.type, 'osteo_alertes', v); };
-    const sys = { fievre_fatigue: 'general', perte_poids: 'general', fourmillements: 'neuro', perte_force: 'neuro', vertiges_tete: 'neuro', sphincters: 'uro' };
+    const sys = { fievre_fatigue: 'general', perte_poids: 'general', fievre: 'general', courbe_croissance: 'general', fourmillements: 'neuro', perte_force: 'neuro', faiblesse: 'neuro', vertiges_tete: 'neuro', maux_tete_vomissements: 'neuro', sphincters: 'uro' };
     const precs = {};
     O.alertes.forEach(function (v) {
       if (v === 'anticoagulants') coche('os_med_anticoag', 'Médicaments : ' + aff(v));
@@ -39357,6 +39378,27 @@ function _qstPlan(M, module, q, lire, fiche) {
     txt('os_stress', 'Stress', O.stress, { remplace: true, ancien: '' });
     txt('os_activite', 'Activité physique, sport', F.sportDetail, { remplace: true, ancien: fi.sport });
     txt('os_travail', 'Travail, ergonomie', [F.metier, F.position ? 'position dans la journée : ' + F.position : ''].filter(Boolean).join(' ; '), { remplace: true, ancien: fi.metier });
+    if (F.type === 'osteo_enfant') {
+      const E = F.enf;
+      txt('os_enf_grossesse', 'Enfant — grossesse', E.grossesse, { sep: '\n' });
+      txt('os_enf_terme', 'Enfant — terme (semaines)', E.terme, { remplace: true, ancien: '' });
+      txt('os_enf_naissance', 'Enfant — poids et taille de naissance', E.naissance, { remplace: true, ancien: '' });
+      txt('os_enf_accouchement', 'Enfant — accouchement', E.accouchement, { sep: '\n' });
+      txt('os_enf_neonat', 'Enfant — réanimation, couveuse, néonatalogie', E.neonat, { sep: '\n' });
+      txt('os_enf_allaitement', 'Enfant — allaitement ou biberon', E.allaitement, { sep: '\n' });
+      txt('os_enf_motricite', 'Enfant — motricité', E.motricite, { sep: '\n' });
+      txt('os_enf_marche', 'Enfant — âge de la marche (mois)', E.marche, { remplace: true, ancien: '' });
+      txt('os_enf_langage', 'Enfant — langage, propreté', E.langage, { remplace: true, ancien: '' });
+      txt('os_enf_dev_inquietude', 'Enfant — inquiétude sur le développement', E.inquietude, { sep: '\n' });
+      txt('os_enf_suivis', 'Enfant — suivis', E.suivis, { sep: '\n' });
+      txt('os_enf_orl', 'Enfant — ORL, bronchiolites, asthme', E.orl, { sep: '\n' });
+      txt('os_enf_vaccins', 'Enfant — vaccinations à jour', E.vaccins, { remplace: true, ancien: '' });
+      txt('os_enf_cartable', 'Enfant — cartable, chaussures', E.cartable, { remplace: true, ancien: '' });
+      txt('os_enf_scolarite', 'Enfant — scolarité ou garde', E.scolarite, { remplace: true, ancien: '' });
+      txt('os_enf_ecrans', 'Enfant — écrans', E.ecrans, { remplace: true, ancien: '' });
+      txt('os_alimentation', 'Alimentation', E.alimentation, { remplace: true, ancien: '' });
+      if (F.appareillage) hb('Appareillage', F.appareillage);
+    }
     hb('Message du patient', F.notes);
   } else if (module === 'sport') {
     txt('motif', 'Motif de consultation', F.motifTxt, { sep: '\n' });
@@ -39506,7 +39548,7 @@ function qstFermer() {
 }
 function _qstHtmlReponses(M, q, nom) {
   const secs = _qstFormaterReponses(M, q.type, q.reponses);
-  let h = '<div style="font-weight:700;font-size:16px;margin-bottom:4px;">📋 Questionnaire ' + (q.type === 'enfant' ? 'enfant' : q.type === 'osteo' ? 'ostéo' : 'adulte') + (nom ? ' — ' + _escHtml(nom) : '') + '</div>' +
+  let h = '<div style="font-weight:700;font-size:16px;margin-bottom:4px;">📋 Questionnaire ' + (q.type === 'enfant' ? 'enfant' : q.type === 'osteo' ? 'ostéo' : q.type === 'osteo_enfant' ? 'ostéo enfant' : 'adulte') + (nom ? ' — ' + _escHtml(nom) : '') + '</div>' +
     '<div style="color:var(--mut);margin-bottom:12px;">Rempli le ' + _escHtml(_qstDateFr(q.rempli_at)) + (q.modifie_at ? ' · modifié le ' + _escHtml(_qstDateFr(q.modifie_at)) : '') + (q.integre_at ? ' · intégré au bilan le ' + _escHtml(_qstDateFr(q.integre_at)) : '') + ' · lecture seule</div>';
   if (!secs.length) h += '<div style="color:var(--mut);">Aucune réponse enregistrée.</div>';
   secs.forEach(function (s) {

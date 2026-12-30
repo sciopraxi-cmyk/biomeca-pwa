@@ -130,7 +130,7 @@ describe('aperçu praticien — branchements', () => {
     expect(src).toMatch(/_portailHtmlPremiereConnexion/);
   });
   it('service workers incrémentés', () => {
-    expect(lire('patient/sw.js')).toMatch(/verticy-patient-v23/);
-    expect(lire('service-worker.js')).toMatch(/biomeca-v401/);
+    expect(lire('patient/sw.js')).toMatch(/verticy-patient-v24/);
+    expect(lire('service-worker.js')).toMatch(/biomeca-v402/);
   });
 });
