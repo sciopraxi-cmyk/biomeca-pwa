@@ -1315,6 +1315,30 @@ et podopédiatrie (PR #363). Le scan n'est **jamais conservé** : le bilan enreg
   Un test réel (patient FICTIF, compte portail de test) valide la publication ; le nettoyage ne peut pas retirer les comptes
   techniques de patient (aucune action « supprimer » dans `patient-compte`).
 
+## Questionnaire d'anamnèse ostéo (adulte et enfant) — acquis (PR #417, #418)
+
+- **Déclenchement** : un RDV dont le motif contient « ostéo » (motif de l'agenda « Consultation ostéopathique » ou libellé Doctolib,
+  `_rdvEstOsteo`) envoie toujours `questionnaire_demander(..., p_type => 'osteo')` ; **le serveur choisit selon l'âge** : adulte (ou
+  date de naissance vide) → type `osteo`, mineur → type `osteo_enfant`. Visible tout de suite (`visible_des` vide), au lieu de J-3 pour
+  les autres types. Les autres RDV et les types `adulte` / `enfant` (podologie) sont inchangés. Repli : si le SQL n'est pas posé
+  (fonction à 4 paramètres absente), le client retombe sur l'ancien appel plutôt que d'échouer.
+- **SQL** (`portail-questionnaire-osteo.sql`, `portail-questionnaire-osteo-enfant.sql`, collés par le praticien admin) : CHECK du type
+  (4 valeurs, ancienne contrainte retirée par catalogue), `questionnaire_valider` (liste blanche par type : `o_txt`, `oe_txt`, clés
+  `osteo_*`, `enf_*`, bornes `terme_sa` / `age_marche_mois`), `questionnaire_demander` à 4 paramètres (l'ancienne signature est supprimée).
+  Rejouable sans erreur.
+- **Modèles** (`patient/questionnaire-modele.mjs`) : `OSTEO` (adulte) et `OSTEO_ENFANT` (8 sections, parent qui répond, tout facultatif,
+  rien masqué selon l'âge ; message « appelez le 15 » dans l'introduction, `patient/patient.js`). Contenu de l'enfant validé par le praticien.
+- **Intégration au bilan ostéo** : bouton « Intégrer le questionnaire » dans l'onglet Anamnèse du bilan en cours seulement
+  (`_FICHE_PREFILL.osteo`, `_QST_ANCRES.osteo`, `_qstPlan` branche `module === 'osteo'`). Ne remplace jamais la saisie du praticien
+  (ajout daté) ; ce qui n'a pas de case va dans « Attentes du patient » (`os_attentes`), jamais dans les notes du praticien.
+  L'enfant a des **champs dédiés** `os_enf_*` (bloc « Enfant », affiché seulement si `os_mineur`) dans l'anamnèse
+  (`_osteoHtmlAnamnese`) et dans le rapport (`_orEnfant`).
+- **Pièges** : ne pas ajouter de balise à `index.html` (#268) ; bumper `verticy-patient-vN` dans `patient/sw.js` et ses 3 tests quand
+  `patient/` change ; l'identité test se crée par « Nouveau patient » (champ naissance obligatoire).
+- **Tests** : `tests/questionnaire-osteo.test.mjs`, `tests/questionnaire-osteo-enfant.test.mjs`, E2E `tests/e2e/questionnaire-osteo*.spec.ts`.
+  Test réel (patient FICTIF, vraie base de test) : RDV → réponse côté patient → intégration → suppression complète (0 / 0 / 0).
+  Points ouverts : O6 bloquée tant que l'hébergeur HDS n'a pas répondu ; e-mails en boîte d'essai.
+
 ## Fin de tâche : mise à jour de la documentation
 
 À **chaque fin de tâche** (ou lot de tâches), mettre à jour **CLAUDE.md** (règles et
