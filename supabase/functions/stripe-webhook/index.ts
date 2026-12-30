@@ -11,7 +11,7 @@
 
 import Stripe from 'https://esm.sh/stripe@14?target=deno&deno-std=0.168.0&no-check';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { ventiler, lignesCompactes, typePaiement } from './compta.ts';
+import { ventiler, lignesCompactes, typePaiement, abonnementDeFacture, priceIdDeLigne } from './compta.ts';
 
 // Price IDs Stripe — dupliqués depuis js/biomeca.js. La source de vérité reste
 // le Stripe Dashboard ; ces IDs sont les mêmes que ceux utilisés côté client
@@ -547,9 +547,9 @@ async function handleInvoicePaid(invoice: Stripe.Invoice, live: boolean) {
     telephone: invoice.customer_phone,
   });
   const lines = invoice.lines?.data ?? [];
-  const ident = identifyFormule(lines.map((l) => l.price?.id).filter((x): x is string => !!x));
+  const ident = identifyFormule(lines.map((l) => priceIdDeLigne(l)).filter((x): x is string => !!x));
   const v = ventiler(invoice.amount_paid);
-  const sub = typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription?.id;
+  const sub = abonnementDeFacture(invoice);
   await enregistrerPaiement({
     type: typePaiement(sub),
     stripe_objet_id: invoice.id,

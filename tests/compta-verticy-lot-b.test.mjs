@@ -57,3 +57,19 @@ describe('migration', () => {
     expect(sql).not.toMatch(/GRANT[^;]*DELETE/);
   });
 });
+
+describe("versions d'API Stripe", () => {
+  it('abonnement : ancien et nouveau format', () => {
+    expect(abonnementDeFacture({ subscription: 'sub_1' })).toBe('sub_1');
+    expect(abonnementDeFacture({ subscription: { id: 'sub_2' } })).toBe('sub_2');
+    expect(
+      abonnementDeFacture({ parent: { subscription_details: { subscription: 'sub_3' } } })
+    ).toBe('sub_3');
+    expect(abonnementDeFacture({})).toBeNull();
+  });
+  it('prix : ancien et nouveau format', () => {
+    expect(priceIdDeLigne({ price: { id: 'price_a' } })).toBe('price_a');
+    expect(priceIdDeLigne({ pricing: { price_details: { price: 'price_b' } } })).toBe('price_b');
+    expect(priceIdDeLigne({})).toBeNull();
+  });
+});
