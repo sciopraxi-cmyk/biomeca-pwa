@@ -42,6 +42,7 @@ const CV_MOIS = [
 const CV_COULEURS = ['#2a6f97', '#e07a1f', '#3a9d5d', '#8a4fb3', '#c0392b', '#7f8c8d', '#d4a017'];
 
 let _cvPaiements = [];
+let _cvClients = [];
 let _cvEtat = { test: false, granularite: 'mois', annee: null };
 
 function _cvEuros(cents) {
@@ -345,6 +346,128 @@ function _cvHtmlTableau(agr, granularite) {
   );
 }
 
+// ── Lot E : export CSV « ventes » pour Pennylane (format générique, à ajuster après l'expert-comptable) ──
+// Une ligne par paiement ou remboursement, de l'année affichée (toutes les années si « Année »), réel OU test.
+// Remboursements en négatif, à leur date. Dépend de _crmTelecharger (js/crm.js, chargé avant).
+const CV_CSV_ENTETE = [
+  'Date',
+  'Type',
+  'Client',
+  'E-mail',
+  'Formule',
+  'Engagement',
+  'HT (EUR)',
+  'TVA (EUR)',
+  'TTC (EUR)',
+  'Mode',
+  'Réf. Stripe',
+];
+
+// Cellule CSV : jamais de formule interprétée (« = + - @ » en tête neutralisés), SAUF un montant négatif légitime
+// (« -183,33 ») qui doit rester un nombre pour Pennylane / Excel (le helper du CRM le transformerait en texte).
+function _cvCsvCellule(v) {
+  let s = String(v ?? '');
+  if (/^-\d+,\d{2}$/.test(s)) return s;
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function _cvCsv(entete, lignes) {
+  return (
+    '\ufeff' +
+    [entete]
+      .concat(lignes)
+      .map((l) => l.map(_cvCsvCellule).join(';'))
+      .join('\r\n') +
+    '\r\n'
+  );
+}
+
+function _cvMontantCsv(cents) {
+  const n = Math.round(Number(cents) || 0);
+  const s = Math.abs(n);
+  return (n < 0 ? '-' : '') + Math.floor(s / 100) + ',' + String(s % 100).padStart(2, '0');
+}
+
+// Date civile à Paris, JJ/MM/AAAA.
+function _cvDateCsv(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Europe/Paris',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).formatToParts(d);
+  const get = (t) => parts.find((x) => x.type === t).value;
+  return get('day') + '/' + get('month') + '/' + get('year');
+}
+
+const CV_TYPES = {
+  abonnement: 'Abonnement',
+  mise_en_service: 'Mise en service',
+  remboursement: 'Remboursement',
+};
+
+// Lignes à exporter : mode demandé, année affichée (ou toutes si granularité « annee »), triées par date.
+function cvPaiementsAExporter(paiements, { test, granularite, annee }) {
+  return cvFiltrerMode(paiements, test)
+    .filter((p) => {
+      const am = _cvAnneeMois(p.paye_le);
+      return am && (granularite === 'annee' || am.annee === annee);
+    })
+    .sort(
+      (a, b) =>
+        new Date(a.paye_le) - new Date(b.paye_le) ||
+        (a.stripe_objet_id < b.stripe_objet_id ? -1 : 1)
+    );
+}
+
+function cvCsvVentes(paiements, clientsParId, etat) {
+  const lignes = cvPaiementsAExporter(paiements, etat).map((p) => {
+    const signe = p.type === 'remboursement' ? -1 : 1;
+    const c = clientsParId && p.client_id ? clientsParId[p.client_id] : null;
+    return [
+      _cvDateCsv(p.paye_le),
+      CV_TYPES[p.type] || p.type,
+      (c && c.nom) || p.email || '',
+      p.email || '',
+      CV_FORMULES[p.formule] || p.formule || '',
+      CV_ENGAGEMENTS[p.engagement] || p.engagement || '',
+      _cvMontantCsv(signe * p.montant_ht_cents),
+      _cvMontantCsv(signe * p.tva_cents),
+      _cvMontantCsv(signe * p.montant_ttc_cents),
+      p.mode_test ? 'TEST' : 'réel',
+      p.stripe_objet_id,
+    ];
+  });
+  return { nb: lignes.length, texte: _cvCsv(CV_CSV_ENTETE, lignes) };
+}
+
+function cvNomFichierVentes(etat) {
+  return (
+    'Verticy-ventes-' +
+    (etat.granularite === 'annee' ? 'toutes-annees' : etat.annee) +
+    '-' +
+    (etat.test ? 'test' : 'reel') +
+    '.csv'
+  );
+}
+
+function cvExporterVentes() {
+  if (!pwaUser?.isAdmin) return;
+  const parId = {};
+  for (const c of _cvClients) parId[c.id] = c;
+  const r = cvCsvVentes(_cvPaiements, parId, _cvEtat);
+  const msg = document.getElementById('cv-export-msg');
+  if (!r.nb) {
+    if (msg) msg.textContent = 'Aucun paiement à exporter pour cette période.';
+    return;
+  }
+  if (msg) msg.textContent = r.nb + ' ligne(s) exportée(s).';
+  _crmTelecharger(cvNomFichierVentes(_cvEtat), r.texte);
+}
+
 function cvHtml(paiements, etat) {
   const agr = cvAgreger(paiements, etat);
   const toutes = cvAgreger(paiements, { test: etat.test, granularite: 'annee', annee: etat.annee });
@@ -398,6 +521,9 @@ function cvHtml(paiements, etat) {
       )
       .join('') +
     '</select></label></div>' +
+    '<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;">' +
+    '<button onclick="cvExporterVentes()" style="background:none;color:var(--blue);border:1px solid var(--blue);padding:6px 14px;border-radius:8px;font-size:12px;cursor:pointer;">Exporter les ventes (CSV Pennylane)</button>' +
+    '<span id="cv-export-msg" style="font-size:12px;color:var(--mut);"></span></div>' +
     '<div class="card"><div style="font-size:12px;color:var(--mut);">Chiffre d\'affaires net HT ' +
     (etat.granularite === 'annee' ? '(toutes années)' : etat.annee) +
     '</div><div style="font-size:26px;font-weight:700;color:var(--blue);">' +
@@ -446,6 +572,11 @@ async function renderComptaVerticyPage() {
   el.innerHTML = '<div style="font-size:12px;color:var(--mut);padding:8px 0;">Chargement…</div>';
   try {
     _cvPaiements = await _crmLireTable('paiements_verticy', 'paye_le.desc');
+    try {
+      _cvClients = await _crmLireTable('clients_verticy', 'created_at.asc');
+    } catch (_e) {
+      _cvClients = []; // sans fiches clients, le fichier utilise l'e-mail comme nom
+    }
   } catch (e) {
     el.innerHTML =
       '<div style="font-size:12px;color:var(--red);padding:8px 0;">Erreur : ' +
