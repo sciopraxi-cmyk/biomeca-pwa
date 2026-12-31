@@ -163,6 +163,8 @@ function crmFiltrer(lignes, texte) {
 // ── Export CSV (séparateur « ; », virgule décimale, BOM UTF-8 pour Excel, jamais de formule interprétée) ──
 function _crmCsvCellule(v) {
   let s = String(v ?? '');
+  // Un montant négatif (« -183,33 ») est un nombre, jamais une formule : on le laisse tel quel (même règle que le CSV des ventes).
+  if (/^-\d+,\d{2}$/.test(s)) return s;
   if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }

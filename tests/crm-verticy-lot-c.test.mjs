@@ -135,6 +135,15 @@ describe('export CSV', () => {
   it('une cellule commençant par = est neutralisée (pas de formule dans Excel)', () => {
     expect(A.crmCsvClients(l)).toContain('"\'=HYPERLINK(""x"")"');
   });
+  it('un montant négatif reste un nombre (sans apostrophe) mais un texte commençant par « - » reste neutralisé', () => {
+    const csv = A.crmCsvPaiements(paiements, { c1: { nom: 'Cabinet Fictif' } });
+    expect(csv).toContain(';-70,00;');
+    expect(csv).not.toContain("'-70,00");
+    const l2 = [{ ...l[0], nom: '-2+3', adresse: '-12,3' }];
+    const c2 = A.crmCsvClients(l2);
+    expect(c2).toContain(";'-2+3;");
+    expect(c2).toContain(";'-12,3;");
+  });
   it('paiements : remboursement en négatif, mode test indiqué', () => {
     const csv = A.crmCsvPaiements(paiements, { c1: { nom: 'Cabinet Fictif' } });
     expect(csv).toContain('-70,00');
