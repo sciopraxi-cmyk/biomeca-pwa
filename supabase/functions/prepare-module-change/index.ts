@@ -26,6 +26,7 @@
 // Refs : task #58.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { coordonneesManquantes } from '../_shared/coordonnees-v1.ts';
 
 const supaAdmin = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -175,6 +176,11 @@ Deno.serve(async (req) => {
   const user = userData.user;
   const email = user.email;
   if (!email) return json({ error: 'No email on user' }, 401);
+
+  // Lot 1 : coordonnées obligatoires AVANT tout paiement (interrupteur serveur COORDONNEES_OBLIGATOIRES=oui).
+  if (await coordonneesManquantes(supaAdmin, user, Deno.env.get('COORDONNEES_OBLIGATOIRES'))) {
+    return json({ error: 'coordonnees_manquantes' }, 403);
+  }
 
   // Parse body
   let body: { planIdx?: number; modules?: string[]; isAnnuel?: boolean };
