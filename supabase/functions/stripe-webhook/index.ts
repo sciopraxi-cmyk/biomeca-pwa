@@ -17,6 +17,7 @@ import {
   typePaiement,
   abonnementDeFacture,
   priceIdDeLigne,
+  ligneFacture,
 } from './compta.ts';
 
 // Price IDs Stripe — dupliqués depuis js/biomeca.js. La source de vérité reste
@@ -577,6 +578,31 @@ async function handleInvoicePaid(invoice: Stripe.Invoice, live: boolean) {
     lignes: lignesCompactes(lines),
     mode_test: !live,
   });
+  await enregistrerFacture(invoice, clientId, live);
+}
+
+// Lot F2 : garde le numéro et les liens de la facture Stripe. Jamais bloquant (le paiement est déjà enregistré).
+async function enregistrerFacture(invoice: Stripe.Invoice, clientId: string | null, live: boolean) {
+  try {
+    const { data: paiement } = await supabaseAdmin
+      .from('paiements_verticy')
+      .select('id')
+      .eq('stripe_objet_id', invoice.id)
+      .neq('type', 'remboursement')
+      .maybeSingle();
+    const { error } = await supabaseAdmin
+      .from('factures_verticy')
+      .upsert(ligneFacture(invoice, { paiementId: paiement?.id ?? null, clientId, live }), {
+        onConflict: 'stripe_invoice_id',
+        ignoreDuplicates: true,
+      });
+    if (error) console.error('factures_verticy upsert failed', { facture: invoice.id, error });
+  } catch (err) {
+    console.error(
+      'factures_verticy: erreur ignorée',
+      err instanceof Error ? err.message : String(err)
+    );
+  }
 }
 
 // Achat unique sans facture Stripe (ex. mise en service 150 €) ; les abonnements passent par invoice.paid.
