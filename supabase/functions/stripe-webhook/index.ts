@@ -579,6 +579,7 @@ async function handleInvoicePaid(invoice: Stripe.Invoice, live: boolean) {
     mode_test: !live,
   });
   await enregistrerFacture(invoice, clientId, live);
+  await declencherEnvoiPennylane();
 }
 
 // Lot F2 : garde le numéro et les liens de la facture Stripe. Jamais bloquant (le paiement est déjà enregistré).
@@ -601,6 +602,26 @@ async function enregistrerFacture(invoice: Stripe.Invoice, clientId: string | nu
     console.error(
       'factures_verticy: erreur ignorée',
       err instanceof Error ? err.message : String(err)
+    );
+  }
+}
+
+// Lot F1 : demande l'envoi à Pennylane sans jamais gêner Stripe (4 s maximum, toute erreur ignorée :
+// la tâche planifiée de reprise repasse toutes les 15 minutes).
+async function declencherEnvoiPennylane() {
+  try {
+    const secret = Deno.env.get('PENNYLANE_CRON_SECRET');
+    if (!secret) return;
+    await fetch(Deno.env.get('SUPABASE_URL')! + '/functions/v1/pennylane-envoi', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-cron-secret': secret },
+      body: JSON.stringify({ action: 'traiter', declencheur: 'webhook' }),
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch (err) {
+    console.error(
+      'pennylane-envoi non joint (la reprise passera)',
+      err instanceof Error ? err.name : String(err)
     );
   }
 }
