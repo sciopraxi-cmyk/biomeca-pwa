@@ -514,6 +514,40 @@ async function clientVerticyId(
   const mail = (email || '').toLowerCase();
   if (!mail) return null;
   const userId = await resolveUserIdByEmail(mail);
+  // Lot 1 : la fiche peut déjà exister (coordonnées saisies avant le paiement) : on y rattache le client Stripe
+  // sans JAMAIS écraser les coordonnées déjà saisies ; insérer un second exemplaire violerait l'unicité de user_id.
+  let deja: { id: string; stripe_customer_id: string | null } | null = null;
+  if (userId) {
+    const r = await supabaseAdmin
+      .from('clients_verticy')
+      .select('id, stripe_customer_id')
+      .eq('user_id', userId)
+      .maybeSingle();
+    deja = r.data ?? null;
+  }
+  if (!deja) {
+    const r = await supabaseAdmin
+      .from('clients_verticy')
+      .select('id, stripe_customer_id')
+      .is('user_id', null)
+      .eq('email', mail)
+      .limit(1)
+      .maybeSingle();
+    deja = r.data ?? null;
+  }
+  if (deja) {
+    if (!deja.stripe_customer_id) {
+      const { error: rattErr } = await supabaseAdmin
+        .from('clients_verticy')
+        .update({ stripe_customer_id: customerId, ...(userId ? { user_id: userId } : {}) })
+        .eq('id', deja.id);
+      if (rattErr) {
+        console.error('clients_verticy rattachement failed', { customerId, error: rattErr });
+        return null;
+      }
+    }
+    return deja.id;
+  }
   const a = extra.adresse;
   const { data: cree, error } = await supabaseAdmin
     .from('clients_verticy')

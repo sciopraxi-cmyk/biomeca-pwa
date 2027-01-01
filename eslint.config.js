@@ -46,6 +46,7 @@ export default [
   {
     files: [
       'js/landing.js',
+      'js/coordonnees.js',
       'js/landing-fonctions.js',
       'js/biomeca.js',
       'js/bilan-osteo.js',

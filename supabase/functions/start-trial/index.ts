@@ -28,6 +28,7 @@
 // (on fait notre propre vérif du JWT côté code pour homogénéité avec admin-users).
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { coordonneesManquantes } from '../_shared/coordonnees-v1.ts';
 
 const supaAdmin = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -64,6 +65,11 @@ Deno.serve(async (req) => {
     return json({ error: 'forbidden' }, 403);
   }
   const user = userData.user;
+
+  // Lot 1 : coordonnées obligatoires AVANT l'essai (interrupteur serveur COORDONNEES_OBLIGATOIRES=oui).
+  if (await coordonneesManquantes(supaAdmin, user, Deno.env.get('COORDONNEES_OBLIGATOIRES'))) {
+    return json({ ok: false, error: 'coordonnees_manquantes' }, 403);
+  }
 
   // ─── Anti-reset : refus si trial déjà démarré ─────────────────────
   // GET preliminaire explicite — on lit l'état le plus récent côté serveur

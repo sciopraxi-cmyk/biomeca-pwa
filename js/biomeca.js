@@ -1807,6 +1807,7 @@ function _afficherVersionApp() {
 
 function _rendreModeDomicile() {
   _installerModeDomicile();
+  if (typeof Coordonnees !== 'undefined') Coordonnees.installerBloc();
   _afficherVersionApp();
   const c = document.getElementById('mc-domicile');
   if (c) c.checked = _modeDomicileActif();
@@ -3393,6 +3394,24 @@ function checkAccessStatus() {
     _hideAccessBanner();
     _hideAccessOverlay();
     applyReadOnlyUI(window._accessLevel);
+    return;
+  }
+
+  // Lot 1 — coordonnées obligatoires : écran bloquant AVANT tout démarrage d'essai (neufs et comptes existants).
+  // Interrupteur serveur éteint, panne réseau ou hors connexion : le contrôle laisse passer (js/coordonnees.js).
+  if (!window._coordonneesVerifiees && typeof Coordonnees !== 'undefined') {
+    window._accessLevel = 'loading';
+    _hideAccessBanner();
+    _hideAccessOverlay();
+    if (!window._coordonneesEnCours) {
+      window._coordonneesEnCours = true;
+      const fini = () => {
+        window._coordonneesEnCours = false;
+        window._coordonneesVerifiees = true;
+        checkAccessStatus();
+      };
+      Coordonnees.verifier().then(ok => { if (ok) fini(); else window._coordonneesEnCours = false; }, fini);
+    }
     return;
   }
 
@@ -5001,6 +5020,9 @@ async function pwaLogout() {
   }
   clearPwaSession();
   pwaUser = null;
+  // Lot 1 : le contrôle des coordonnées est propre à la session qui se ferme.
+  window._coordonneesVerifiees = false; window._coordonneesEnCours = false;
+  { const fc = document.getElementById('modal-coordonnees'); if (fc) fc.remove(); }
   patients = []; praticiens = []; currentPatient = null; bilanData = {};
   _dataLoaded = false;  // Task #64 — reset guard pour prochaine session
   renderPatientList();
@@ -5103,7 +5125,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v408';
+const APP_BUILD = 'v410';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');
