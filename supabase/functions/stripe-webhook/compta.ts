@@ -45,3 +45,32 @@ export function priceIdDeLigne(l: any): string | null {
   const p = l?.price?.id ?? l?.pricing?.price_details?.price ?? null;
   return typeof p === 'string' ? p : null;
 }
+
+// Lot F2 : ligne de factures_verticy bâtie depuis une facture Stripe payée (fonction pure, testée sans Stripe).
+// Les liens ne sont gardés que s'ils commencent par https:// ; une facture sans PDF ni numéro est enregistrée quand même.
+function lienHttps(u: unknown): string | null {
+  return typeof u === 'string' && u.startsWith('https://') && u.length <= 500 ? u : null;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function ligneFacture(
+  inv: any,
+  ctx: { paiementId: string | null; clientId: string | null; live: boolean }
+) {
+  const numero =
+    typeof inv?.number === 'string' && inv.number.trim() ? inv.number.trim().slice(0, 40) : null;
+  const t = inv?.status_transitions?.finalized_at ?? inv?.created;
+  const emise = typeof t === 'number' ? new Date(t * 1000).toISOString().slice(0, 10) : null;
+  return {
+    stripe_invoice_id: inv.id,
+    paiement_id: ctx.paiementId,
+    client_id: ctx.clientId,
+    numero,
+    montant_ttc_cents: Math.max(0, Math.round(inv.amount_paid ?? 0)),
+    statut: 'payee',
+    emise_le: emise,
+    pdf_url: lienHttps(inv.invoice_pdf),
+    hosted_url: lienHttps(inv.hosted_invoice_url),
+    mode_test: !ctx.live,
+  };
+}

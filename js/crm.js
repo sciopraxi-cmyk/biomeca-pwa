@@ -35,6 +35,7 @@ const CRM_CHAMPS = [
 
 let _crmLignes = [];
 let _crmPaiements = [];
+let _crmFactures = [];
 let _crmFiltre = '';
 let _crmOuvert = null;
 
@@ -311,14 +312,73 @@ async function _crmLireTable(table, ordre) {
 }
 
 async function crmCharger() {
-  const [clients, paiements, rep] = await Promise.all([
+  const [clients, paiements, factures, rep] = await Promise.all([
     _crmLireTable('clients_verticy', 'created_at.desc'),
     _crmLireTable('paiements_verticy', 'paye_le.desc'),
+    _crmLireTable('factures_verticy', 'created_at.desc'),
     adminListUsers(),
   ]);
   if (!rep || rep.ok === false) throw new Error('comptes : ' + ((rep && rep.error) || 'inconnu'));
   _crmPaiements = paiements;
+  _crmFactures = factures;
   _crmLignes = crmFusionner(clients, paiements, rep.users || []);
+}
+
+// ── Factures Stripe (lot F2) ──
+// Lien cliquable seulement si l'adresse commence par https:// ; sinon simple texte grisé.
+function _crmLien(url, texte) {
+  if (typeof url !== 'string' || !url.startsWith('https://')) return '';
+  return (
+    '<a href="' +
+    _escHtml(url) +
+    '" target="_blank" rel="noopener noreferrer" style="color:var(--blue);">' +
+    _escHtml(texte) +
+    '</a>'
+  );
+}
+
+function _crmHtmlFactures(l) {
+  const mes = _crmFactures.filter((f) => l.client_id && f.client_id === l.client_id);
+  const td = 'padding:5px 8px;font-size:12px;border-bottom:1px solid var(--bord);color:var(--txt);';
+  const lignes = mes.length
+    ? mes
+        .map(
+          (f) =>
+            '<tr><td style="' +
+            td +
+            '">' +
+            _escHtml(f.numero || 'sans numéro') +
+            '</td><td style="' +
+            td +
+            '">' +
+            _escHtml(_crmDate(f.emise_le)) +
+            '</td><td style="' +
+            td +
+            'text-align:right;">' +
+            _crmEuros(f.montant_ttc_cents) +
+            ' €</td><td style="' +
+            td +
+            '">' +
+            (_crmLien(f.pdf_url, 'PDF') ||
+              '<span style="color:var(--mut);">PDF indisponible</span>') +
+            ' ' +
+            _crmLien(f.hosted_url, 'Page Stripe') +
+            '</td><td style="' +
+            td +
+            '">' +
+            (f.mode_test ? _crmBadge('test', '#8e44ad') : '') +
+            '</td></tr>'
+        )
+        .join('')
+    : '<tr><td colspan="5" style="' +
+      td +
+      'color:var(--mut);">Aucune facture enregistrée (seules les factures Stripe payées après la mise en service de cette fonction apparaissent ; un achat sans facture Stripe, comme la mise en service, n\'en a pas).</td></tr>';
+  return (
+    '<div class="stitle" style="margin-top:16px;">Factures</div>' +
+    '<table id="crm-factures" style="width:100%;border-collapse:collapse;"><tbody>' +
+    lignes +
+    '</tbody></table>'
+  );
 }
 
 // ── Affichage ──
@@ -502,10 +562,12 @@ function _crmHtmlFiche(l) {
     '</div>' +
     formulaire +
     '<div class="stitle" style="margin-top:16px;">Paiements et factures Stripe</div>' +
-    '<div style="font-size:11px;color:var(--mut);margin-bottom:4px;">Les factures sont émises par Stripe ; la liste des factures et les avoirs arrivent aux lots suivants.</div>' +
+    '<div style="font-size:11px;color:var(--mut);margin-bottom:4px;">Les factures sont émises par Stripe ; les avoirs arrivent à un lot suivant.</div>' +
     '<table style="width:100%;border-collapse:collapse;"><tbody>' +
     histo +
-    '</tbody></table></div>'
+    '</tbody></table>' +
+    _crmHtmlFactures(l) +
+    '</div>'
   );
 }
 
