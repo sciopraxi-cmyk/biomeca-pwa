@@ -1354,6 +1354,16 @@ et podopédiatrie (PR #363). Le scan n'est **jamais conservé** : le bilan enreg
 - **Piège** : le `sed` du bump de version touche une vingtaine de fichiers (tests et `js/mannequin3d/*` qui citent la version) : normal. Un test E2E qui échoue doit d'abord être rejoué sur `main` pur (plusieurs échouent déjà là-bas, de façon irrégulière) avant d'accuser le lot.
 - **Pas fait** : API Pennylane/Stripe (F1, envoi automatique), avoirs (G). La fonction déployée doit être redéployée (avec `compta.ts`) pour que F2 agisse.
 
+## Coordonnées obligatoires du praticien (lot 1, PR #431, v410)
+
+- **Principe** : les coordonnées (statut libéral/société, prénom, nom, raison sociale, adresse, code postal, ville, pays, téléphone, SIRET, TVA facultative) sont saisies par le praticien et copiées dans `clients_verticy`. Écran bloquant `js/coordonnees.js` (chargé AVANT `biomeca.js`) déclenché par `checkAccessStatus` avant tout `tryStartTrial` ; bloc « Mes coordonnées » inséré dans Mon compte par le script (la structure de la fenêtre est figée par les tests #268).
+- **Serveur** : Edge Function `coordonnees-client` (`lire` / `enregistrer`, JWT du praticien, comptes patients refusés, `verify_jwt=false`) ; validation et Luhn du SIRET dans `_shared/coordonnees-v1.ts` ; écriture par `coordonnees_enregistrer` (service_role seul), règle « complet » unique `clients_verticy_complet`. Migration `supabase/migrations/coordonnees-clients-verticy.sql` (à coller AVANT le déploiement des fonctions) ; journal `clients_verticy_journal` en insertion seule (triggers ligne ET TRUNCATE), alimenté par un trigger sur toute modification de `clients_verticy`, acteur = e-mail.
+- **Interrupteur** : secret Supabase `COORDONNEES_OBLIGATOIRES=oui`. ÉTEINT par défaut : aucun blocage (écran, `start-trial`, `prepare-module-change`). Allumé : `start-trial` et `prepare-module-change` répondent 403 `coordonnees_manquantes` sans coordonnées complètes, et REFUSENT aussi si la lecture échoue (jamais ouvert par erreur). Administrateur et comptes patients exemptés.
+- **Webhook Stripe** : `clientVerticyId` retrouve d'abord la fiche par `stripe_customer_id`, puis par `user_id`, puis par e-mail non rattaché, et y rattache le `cus_…` sans écraser les coordonnées saisies (l'insertion d'un second exemplaire violait l'unicité de `user_id`).
+- **Limites** : le blocage d'un compte existant déjà payé est dans l'application (écran), pas dans la base (RLS inchangée) ; un lien de paiement Stripe utilisé directement n'est pas bloqué ; si le service des coordonnées est en panne ou hors connexion, l'écran laisse passer (le serveur garde l'essai et le paiement).
+- **Tests** : `tests/coordonnees-lot1.test.mjs` (33, dont le webhook par extraction de `clientVerticyId` et les Edge Functions sur base simulée), `supabase/tests/coordonnees-clients-verticy.test.sql` (base jetable, rejouable). Preuve par sabotage : 16 sabotages SQL et 17 sabotages de code détectés après ajout des tests manquants.
+- **Piège E2E** : en page de test, passer `serviceWorkers: 'block'` et simuler Supabase par `page.route` ; pour un aperçu visible par Joël, l'environnement de travail d'Hermes est isolé du serveur SSH : envoyer des captures plutôt qu'un tunnel.
+
 ## Fin de tâche : mise à jour de la documentation
 
 À **chaque fin de tâche** (ou lot de tâches), mettre à jour **CLAUDE.md** (règles et
