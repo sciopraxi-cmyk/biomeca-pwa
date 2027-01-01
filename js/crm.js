@@ -337,6 +337,109 @@ function _crmLien(url, texte) {
   );
 }
 
+// ── Envoi à Pennylane (lot F1) ──
+// État d'envoi de chaque facture + alerte visible + bouton « Renvoyer » (l'envoi lui-même se fait côté serveur, fonction pennylane-envoi).
+const _CRM_PENNYLANE_ETATS = {
+  a_envoyer: ['À envoyer', '#7f8c8d'],
+  envoyee: ['Envoyée à Pennylane', '#1e8449'],
+  en_erreur: ["Erreur d'envoi", '#c0392b'],
+  abandonnee: ['Abandonnée : à traiter à la main', '#c0392b'],
+  ignoree: ['Non envoyée (ancienne facture)', '#7f8c8d'],
+};
+
+function _crmHtmlPennylane(f) {
+  const etat = _CRM_PENNYLANE_ETATS[f.pennylane_statut] || ['État inconnu', '#7f8c8d'];
+  let h = _crmBadge(etat[0], etat[1]);
+  if ((f.pennylane_statut === 'en_erreur' || f.pennylane_statut === 'abandonnee') && f.erreur)
+    h +=
+      '<div class="crm-pl-erreur" style="font-size:11px;color:var(--red);margin-top:3px;max-width:340px;">' +
+      _escHtml(f.erreur) +
+      '</div>';
+  if (f.pennylane_statut === 'en_erreur' && f.pennylane_tentatives)
+    h +=
+      '<div style="font-size:11px;color:var(--mut);">Tentative ' +
+      _escHtml(String(f.pennylane_tentatives)) +
+      ' sur 8, reprise automatique</div>';
+  if (
+    f.pennylane_statut &&
+    f.pennylane_statut !== 'envoyee' &&
+    typeof f.id === 'string' &&
+    /^[0-9a-f-]{36}$/i.test(f.id)
+  )
+    h +=
+      ' <button class="crm-pl-renvoyer" data-id="' +
+      _escHtml(f.id) +
+      '" onclick="crmRenvoyerPennylane(this.dataset.id, this)" style="padding:2px 9px;font-size:11px;border-radius:10px;cursor:pointer;border:1px solid var(--blue);background:transparent;color:var(--blue);">Renvoyer</button>';
+  return h;
+}
+
+// Résumé pour l'alerte : erreurs en cours, abandons, factures en attente depuis plus d'une heure (interrupteur coupé, jeton absent…).
+function crmResumePennylane(factures, maintenant) {
+  const t = maintenant == null ? Date.now() : maintenant;
+  let erreurs = 0;
+  let abandonnees = 0;
+  let attente = 0;
+  for (const f of factures || []) {
+    if (f.pennylane_statut === 'en_erreur') erreurs++;
+    else if (f.pennylane_statut === 'abandonnee') abandonnees++;
+    else if (
+      f.pennylane_statut === 'a_envoyer' &&
+      f.created_at &&
+      t - Date.parse(f.created_at) > 3600000
+    )
+      attente++;
+  }
+  return { erreurs, abandonnees, attente, total: erreurs + abandonnees + attente };
+}
+
+function crmHtmlBandeauPennylane(factures, maintenant) {
+  const r = crmResumePennylane(factures, maintenant);
+  if (!r.total) return '';
+  const morceaux = [];
+  if (r.erreurs) morceaux.push(r.erreurs + ' en erreur (reprise automatique)');
+  if (r.abandonnees) morceaux.push(r.abandonnees + ' abandonnée(s) après 8 tentatives');
+  if (r.attente)
+    morceaux.push(r.attente + " en attente depuis plus d'une heure (envoi désactivé ?)");
+  return (
+    '<div id="crm-bandeau-pennylane" style="background:#fdecea;border:1px solid #c0392b;color:#7b241c;border-radius:8px;padding:9px 12px;font-size:12px;margin-bottom:10px;"><b>Factures non envoyées à Pennylane : ' +
+    r.total +
+    '</b> — ' +
+    _escHtml(morceaux.join(' ; ')) +
+    ". Ouvrez la fiche du client concerné (onglet CRM, bloc « Factures ») pour voir l'erreur et cliquer sur « Renvoyer ».</div>"
+  );
+}
+
+async function crmRenvoyerPennylane(id, bouton) {
+  if (!pwaUser?.isAdmin || typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) return;
+  if (bouton) {
+    bouton.disabled = true;
+    bouton.textContent = 'Envoi…';
+  }
+  let message = '';
+  try {
+    const res = await authFetch(SUPA_URL + '/functions/v1/pennylane-envoi', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'renvoyer', id }),
+    });
+    const rep = await res.json().catch(() => ({}));
+    if (!res.ok) message = 'Envoi impossible : ' + (rep.error || res.status);
+    else if (rep.resultat === 'erreur')
+      message = 'Pennylane a refusé : ' + (rep.detail || 'erreur');
+    else if (rep.resultat === 'ignore')
+      message = 'Non envoyée : ' + (rep.detail || "voir l'état de la facture");
+  } catch (e) {
+    message = 'Envoi impossible : ' + (e && e.message ? e.message : String(e));
+  }
+  try {
+    _crmFactures = await _crmLireTable('factures_verticy', 'created_at.desc');
+  } catch (_e) {
+    /* liste conservée */
+  }
+  _crmRendre();
+  if (message && typeof alert === 'function') alert(message);
+}
+
 function _crmHtmlFactures(l) {
   const mes = _crmFactures.filter((f) => l.client_id && f.client_id === l.client_id);
   const td = 'padding:5px 8px;font-size:12px;border-bottom:1px solid var(--bord);color:var(--txt);';
@@ -367,10 +470,14 @@ function _crmHtmlFactures(l) {
             td +
             '">' +
             (f.mode_test ? _crmBadge('test', '#8e44ad') : '') +
+            '</td><td style="' +
+            td +
+            '">' +
+            _crmHtmlPennylane(f) +
             '</td></tr>'
         )
         .join('')
-    : '<tr><td colspan="5" style="' +
+    : '<tr><td colspan="6" style="' +
       td +
       'color:var(--mut);">Aucune facture enregistrée (seules les factures Stripe payées après la mise en service de cette fonction apparaissent ; un achat sans facture Stripe, comme la mise en service, n\'en a pas).</td></tr>';
   return (
@@ -577,8 +684,11 @@ function _crmRendre() {
   const ouvert = _crmLignes.find((l) => l.cle === _crmOuvert);
   const zone = document.getElementById('crm-liste');
   if (!zone) {
-    el.innerHTML = '<div id="crm-liste"></div><div id="crm-fiche"></div>';
+    el.innerHTML =
+      '<div id="crm-bandeau"></div><div id="crm-liste"></div><div id="crm-fiche"></div>';
   }
+  const bandeau = document.getElementById('crm-bandeau');
+  if (bandeau) bandeau.innerHTML = crmHtmlBandeauPennylane(_crmFactures);
   const listeEl = document.getElementById('crm-liste');
   // Ne reconstruit pas la liste pendant la frappe dans la recherche (garde le focus).
   if (!(document.activeElement && document.activeElement.id === 'crm-recherche'))

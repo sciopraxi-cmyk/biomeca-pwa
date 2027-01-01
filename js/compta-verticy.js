@@ -43,6 +43,7 @@ const CV_COULEURS = ['#2a6f97', '#e07a1f', '#3a9d5d', '#8a4fb3', '#c0392b', '#7f
 
 let _cvPaiements = [];
 let _cvClients = [];
+let _cvFactures = [];
 let _cvEtat = { test: false, granularite: 'mois', annee: null };
 
 function _cvEuros(cents) {
@@ -553,7 +554,7 @@ function cvHtml(paiements, etat) {
 
 function _cvRendre() {
   const el = document.getElementById('compta-verticy-contenu');
-  if (el) el.innerHTML = cvHtml(_cvPaiements, _cvEtat);
+  if (el) el.innerHTML = crmHtmlBandeauPennylane(_cvFactures) + cvHtml(_cvPaiements, _cvEtat);
 }
 
 function cvChoisir(changement) {
@@ -572,6 +573,11 @@ async function renderComptaVerticyPage() {
   el.innerHTML = '<div style="font-size:12px;color:var(--mut);padding:8px 0;">Chargement…</div>';
   try {
     _cvPaiements = await _crmLireTable('paiements_verticy', 'paye_le.desc');
+    try {
+      _cvFactures = await _crmLireTable('factures_verticy', 'created_at.desc');
+    } catch (_e) {
+      _cvFactures = []; // sans la liste, seule l'alerte Pennylane manque
+    }
     try {
       _cvClients = await _crmLireTable('clients_verticy', 'created_at.asc');
     } catch (_e) {
