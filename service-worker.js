@@ -10,7 +10,7 @@
 // 2026 (CACHE_VERSION n'avait jamais bougé, cache-first .js/.css bloquait les
 // clients sur du code de mois précédents). Toute évolution ultérieure du code
 // applicatif doit incrémenter cette version (garde-fou CI dans ci.yml).
-const CACHE_VERSION = 'biomeca-v410';
+const CACHE_VERSION = 'biomeca-v411';
 const CACHE_PREFIX  = 'biomeca-';
 
 // #77 — chemin de base réel du SW ('/' en localhost, '/biomeca-pwa/' sur
@@ -28,6 +28,7 @@ const PRECACHE_URLS = [
   './css/biomeca.css',
   './js/landing.js',
   './js/coordonnees.js',
+  './js/conventions.js',
   './js/landing-fonctions.js',
   './js/biomeca.js',
   './js/crm.js',

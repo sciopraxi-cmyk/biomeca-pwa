@@ -3438,7 +3438,8 @@ function checkAccessStatus() {
     window._accessLevel = 'loading';
     _hideAccessBanner();
     _hideAccessOverlay();
-    tryStartTrial().then(r => {
+    // Lot 2c : conventions d'essai à signer AVANT le démarrage de l'essai (interrupteur serveur éteint : aucun écran).
+    const demarrerEssai = () => tryStartTrial().then(r => {
       if (!r.ok) {
         // Fail-secure : start-trial a échoué (réseau/500/401). On reste blocked.
         window._accessLevel = 'blocked';
@@ -3450,6 +3451,8 @@ function checkAccessStatus() {
         checkAccessStatus();
       }
     });
+    (typeof Conventions !== 'undefined' ? Conventions.verifier('essai') : Promise.resolve(true))
+      .then(ok => { if (ok) demarrerEssai(); }, demarrerEssai);
     return;
   }
 
@@ -4029,7 +4032,7 @@ function msIsValidModulesForPlan(planIdx, modules) {
 // window.location.href. Si retour de l'app pour cause d'échec (back
 // browser), la modale reste ouverte avec le bouton réactivé (display:flex
 // préservé).
-async function subscribePaymentLink() {
+async function subscribePaymentLink(_apresConventions) {
   // 1. Validation préalable (défense en profondeur — le bouton devrait être
   //    disabled si invalide, mais on protège contre l'appel direct console).
   if (_msSelectedPlanIdx === null || !Array.isArray(_msSelectedModules)) {
@@ -4091,6 +4094,13 @@ async function subscribePaymentLink() {
         errEl.style.color = '#e74c3c';
         errEl.textContent = `Changement de modules non autorisé avant le ${nextDate} (lock 30j entre changements).`;
       }
+      return;
+    }
+
+    // 4b bis. Lot 2c : conventions d'abonnement à signer avant le paiement, puis une seule nouvelle tentative.
+    if (res.status === 403 && data.error === 'conventions_manquantes' && !_apresConventions
+        && typeof Conventions !== 'undefined') {
+      if (await Conventions.verifier('abonnement')) return subscribePaymentLink(true);
       return;
     }
 
@@ -5023,6 +5033,7 @@ async function pwaLogout() {
   // Lot 1 : le contrôle des coordonnées est propre à la session qui se ferme.
   window._coordonneesVerifiees = false; window._coordonneesEnCours = false;
   { const fc = document.getElementById('modal-coordonnees'); if (fc) fc.remove(); }
+  { const fv = document.getElementById('modal-conventions'); if (fv) fv.remove(); }
   patients = []; praticiens = []; currentPatient = null; bilanData = {};
   _dataLoaded = false;  // Task #64 — reset guard pour prochaine session
   renderPatientList();
@@ -5125,7 +5136,7 @@ initPWA();
 
 // ─── Service Worker ───
 // Version du code chargé dans CETTE page (doit suivre CACHE_VERSION de service-worker.js : test dédié).
-const APP_BUILD = 'v410';
+const APP_BUILD = 'v411';
 function _afficherBandeauMiseAJour() {
   if (document.getElementById('maj-version-bandeau')) return;
   const b = document.createElement('div');

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import { RACINE } from './helpers/mirror-diff.mjs';
 import { SRC_BIOMECA } from './helpers/extraire-biomeca.mjs';
-import { proposerExercices, resoudre } from '../js/mannequin3d/exercices-auto.js?v=v410';
+import { proposerExercices, resoudre } from '../js/mannequin3d/exercices-auto.js?v=v411';
 
 const lire = (f) => readFileSync(join(RACINE, f), 'utf8');
 const SRC_O1 = lire('js/bilan-osteo.js');
