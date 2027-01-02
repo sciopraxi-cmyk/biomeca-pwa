@@ -27,6 +27,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { coordonneesManquantes } from '../_shared/coordonnees-v1.ts';
+import { conventionsManquantes } from '../_shared/conventions-v1.ts';
 
 const supaAdmin = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -180,6 +181,18 @@ Deno.serve(async (req) => {
   // Lot 1 : coordonnées obligatoires AVANT tout paiement (interrupteur serveur COORDONNEES_OBLIGATOIRES=oui).
   if (await coordonneesManquantes(supaAdmin, user, Deno.env.get('COORDONNEES_OBLIGATOIRES'))) {
     return json({ error: 'coordonnees_manquantes' }, 403);
+  }
+
+  // Lot 2b : conventions signées APRÈS les coordonnées, avant tout paiement (CONVENTIONS_OBLIGATOIRES=oui).
+  if (
+    await conventionsManquantes(
+      supaAdmin,
+      user,
+      Deno.env.get('CONVENTIONS_OBLIGATOIRES'),
+      'abonnement'
+    )
+  ) {
+    return json({ error: 'conventions_manquantes' }, 403);
   }
 
   // Parse body
